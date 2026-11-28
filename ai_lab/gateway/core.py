@@ -69,7 +69,7 @@ class Gateway:
         self.max_upload_dimension = limits.max_upload_dimension
         # Stall and safety limits and the default answer cap (`limits.Patience`).
         self.patience = limits.patience
-        self._watches = EngineWatches(self._restart_stalled)
+        self.watches = EngineWatches(self._restart_stalled)    # main.py: watch_card
         self._memory: CardMemory = memory or GatewayResources(
             operations, limits.quiet_mb, limits.quiet_timeout_s, limits.poll_s)
         self._counters = GatewayCounters()
@@ -143,7 +143,7 @@ class Gateway:
         return Lease(self, instance["id"], instance["port"], Catalogue.engine_name(instance),
                      drop=self._catalogue.refused_fields(instance, asked_for),
                      text=Catalogue.writes_text(instance),
-                     progress=self._watches.of(instance, self._catalogue.progress_reader(instance)),
+                     progress=self.watches.of(instance, self._catalogue.progress_reader(instance)),
                      started=time.perf_counter(), shape=place)
 
     def _what_is_asked(self, wanted: str, shape: str | None,
@@ -278,7 +278,7 @@ class Gateway:
 
     def engine_stalled(self, instance_id: str, reason: str) -> bool:
         """An engine had requests and did no work: restart it, once (`restart.py`)."""
-        return self._watches.stalls.report(instance_id, reason)
+        return self.watches.stalls.report(instance_id, reason)
 
     def _restart_stalled(self, instance_id: str, reason: str) -> None:
         """Stop the stalled engine and turn away whoever waits for it; the next request loads it."""
@@ -289,7 +289,7 @@ class Gateway:
         else:
             self._counters.last_error = f"{instance_id} restarted: {reason}"
         self.reset_one(instance_id, f"{instance_id} was restarted: {reason}")
-        self._watches.book.forget(instance_id)
+        self.watches.book.forget(instance_id)
 
     def card_changed(self) -> None:
         """Something outside loaded or unloaded a model.

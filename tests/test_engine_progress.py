@@ -4,7 +4,7 @@ import threading
 import unittest
 
 from ai_lab.engines.base import progress_reader
-from ai_lab.gateway.progress import EngineProgress, ProgressBook
+from ai_lab.gateway.progress import LONG_STEP_S, CardWatch, EngineProgress, EngineWatches, ProgressBook
 
 
 class Clock:
@@ -108,6 +108,74 @@ class EngineProgressTests(unittest.TestCase):
         progress.idle_for()
         clock.now += 3600.0
         self.assertLess(progress.idle_for(), 1.0)
+
+
+class LongStepTests(unittest.TestCase):
+    """24 November: a step of more than a minute at full power was taken for a stall."""
+
+    def watch(self, working):
+        clock, notes = Clock(), list[str]()
+        card = CardWatch(lambda: working[0], notes.append, "qwen36-nvfp4")
+        progress = EngineProgress(Reports(busy(100)), clock, read_every_s=2.0, card=card)
+        progress.idle_for()
+        return progress, clock, notes
+
+    @staticmethod
+    def wait(progress, clock, seconds):
+        idle = 0.0
+        for _ in range(int(seconds / 2.0)):
+            clock.now += 2.0
+            idle = progress.idle_for()
+        return idle
+
+    def test_a_working_card_is_a_long_step_said_once(self):
+        progress, clock, notes = self.watch([True])
+        self.assertLess(self.wait(progress, clock, 180), 3.0)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("qwen36-nvfp4 counted no token for 60 s", notes[0])
+
+    def test_an_idle_card_is_a_stall_as_before(self):
+        progress, clock, notes = self.watch([False])
+        self.assertGreaterEqual(self.wait(progress, clock, 62), 60.0)
+        self.assertEqual(notes, [])
+
+    def test_the_card_going_quiet_starts_the_stall_clock(self):
+        working = [True]
+        progress, clock, _ = self.watch(working)
+        self.wait(progress, clock, 120)
+        working[0] = False
+        idle = self.wait(progress, clock, 62)
+        self.assertGreaterEqual(idle, 60.0)
+        self.assertLess(idle, 66.0)
+
+    def test_a_step_past_the_ceiling_is_stuck_whatever_the_card_draws(self):
+        progress, clock, _ = self.watch([True])
+        self.assertLess(self.wait(progress, clock, LONG_STEP_S - 2), 3.0)
+        self.assertGreaterEqual(self.wait(progress, clock, 62), 60.0)
+
+    def test_a_counted_token_ends_the_long_step(self):
+        reports = Reports(busy(100), busy(100), busy(200), busy(200))
+        clock, notes = Clock(), list[str]()
+        progress = EngineProgress(reports, clock, read_every_s=2.0,
+                                  card=CardWatch(lambda: True, notes.append))
+        progress.idle_for()
+        clock.now += 2.0
+        progress.idle_for()
+        clock.now += 2.0
+        self.assertLess(progress.idle_for(), 1.0)
+
+    def test_the_watches_pass_the_card_on_to_every_engine(self):
+        clock = Clock()
+        watches = EngineWatches(lambda *_: None, clock)
+        notes: list[str] = []
+        watches.watch_card(lambda: True, notes.append)
+        progress = watches.of({"id": "gemma26-nvfp4", "port": 8001}, Reports(busy(5)))
+        assert progress is not None
+        progress.idle_for()
+        for _ in range(40):
+            clock.now += 2.0
+            self.assertLess(progress.idle_for(), 3.0)
+        self.assertEqual(len(notes), 1)
 
 
 class ProgressBookTests(unittest.TestCase):

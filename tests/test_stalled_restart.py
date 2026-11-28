@@ -64,7 +64,7 @@ class GatewayRestartTests(unittest.TestCase):
     def test_the_stalled_engine_is_stopped_and_its_watch_forgotten(self):
         operations = Operations()
         gateway = self.gateway(operations)
-        book: ProgressBook = gateway._watches.book  # noqa: SLF001
+        book: ProgressBook = gateway.watches.book
         first = book.of("qwen", 8141, dict)
         gateway._restart_stalled("qwen", "engine stalled: it did no work for 61 s")  # noqa: SLF001
         self.assertEqual(operations.unloaded, ["qwen"])

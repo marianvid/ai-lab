@@ -52,6 +52,8 @@ def main() -> None:
     _restore_last_model(operations)
 
     journal = _journal(state_dir, manager)
+    # A card computing at full power is in a long engine step, not stuck.
+    manager.gateway.watches.watch_card(health.card_working, journal.write)
     access = _access(state_dir, manager.gateway, journal, config.machine_limits.clients)
 
     print(f"AI-Lab listening on http://{host}:{port}", flush=True)

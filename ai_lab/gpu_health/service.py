@@ -22,6 +22,12 @@ from .steps import Activity, Steps
 from .store import Store
 
 DB_NAME = "gpu-health.sqlite"
+# The card is "working" when its newest reading draws at least this share of
+# its power limit. On 24 November a card in one long engine step drew 200 W of
+# 200 W; a stuck engine, or a loaded one with nothing to do, about 60 W.
+WORKING_SHARE = 0.6
+# A reading older than this says nothing about now (one comes every 15 s).
+FRESH_S = 45.0
 
 
 def log_channel(event: dict) -> None:
@@ -61,6 +67,21 @@ class GpuHealth:
         if self.monitor is None:
             return {"available": False, "reason": self.reason}
         return status(self.monitor, time.time(), self.path)
+
+    def card_working(self) -> bool:
+        """Whether the card is computing now: a fresh reading near its power limit.
+
+        False when it cannot be told (no monitor, no fresh reading, no power
+        reading): then the engines' own counters judge alone, as before.
+        """
+        if self.monitor is None:
+            return False
+        sample = self.monitor.steps.last_sample
+        if sample is None or time.time() - sample.ts > FRESH_S:
+            return False
+        if not sample.power_w or not sample.power_limit_w:
+            return False
+        return sample.power_w >= WORKING_SHARE * sample.power_limit_w
 
     def summary(self) -> dict:
         """The state in a few fields (health, monitor, alarms in force), for other programs."""

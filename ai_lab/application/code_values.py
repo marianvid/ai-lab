@@ -108,6 +108,16 @@ VALUES: tuple[CodeValue, ...] = (
               "The guidance a VoxCPM entry uses when its options name none."),
     CodeValue("engines/speech/voxcpm.py", "INFERENCE_TIMESTEPS", "VoxCPM: default steps", "",
               "The steps a VoxCPM entry uses when its options name none."),
+    _wait("gateway/progress.py", "LONG_STEP_S", "Longest engine step at full power",
+          "How long an engine may count no token while the card works at full power "
+          "before it is restarted as stuck all the same."),
+    _wait("gateway/progress.py", "TELL_AFTER_S", "Long step: written in the log after",
+          "How long a step at full power runs before the operation log says it is waited for."),
+    CodeValue("gpu_health/service.py", "WORKING_SHARE", "Card working: share of its power limit",
+              "", "The share of the power limit the card must draw to count as computing; "
+                  "then a minute without a counted token is a long step, not a stall."),
+    _wait("gpu_health/service.py", "FRESH_S", "Card working: newest reading at most",
+          "How old the card's newest reading may be to say whether it is computing now."),
     _wait("gpu_health/monitor.py", "ANALYSIS_S", "GPU health: analysis every",
           "How often the readings are analysed into windows and alarms."),
     CodeValue("gpu_health/store.py", "FIVE_MINUTES", "GPU health: folded rows", "s",

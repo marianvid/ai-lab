@@ -33,6 +33,8 @@ class Steps:
         self._opened = False
         self.missing: set[str] = set()
         self.last_ok: float | None = None
+        # The newest reading, for `GpuHealth.card_working`.
+        self.last_sample: readings.Sample | None = None
         self.started: float | None = None
         self._stable, self._idle = StableFinder(settings), IdleFinder(settings)
         self._checks = FastChecks(settings, store.state("fast_checks"))
@@ -54,6 +56,7 @@ class Steps:
         sample.model, sample.running = self._activity()
         self.store.add_sample(sample)
         self.last_ok = now
+        self.last_sample = sample
         row = sample.row()
         window, idle = self._stable.feed(row), self._idle.feed(row)
         if window is not None:
