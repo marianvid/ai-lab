@@ -4,6 +4,7 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 from ai_lab.api.upstream import END, FAILED, HEAD, PIECE, Upstream
 
@@ -12,11 +13,13 @@ class Engine(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     pieces = (b"one", b"two")
     pause_s = 0.0
+    asked: list[str] = []
 
     def log_message(self, *_):
         pass
 
     def do_POST(self):
+        self.asked.append(self.path)
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
         time.sleep(self.pause_s)
         self.send_response(200)
@@ -56,6 +59,20 @@ class UpstreamTests(unittest.TestCase):
         self.assertEqual(body, b"onetwo")
         self.assertEqual(seen[-1], (END, None))
         upstream.stop()
+
+    def test_a_request_stopped_before_it_was_sent_never_reaches_the_engine(self):
+        # A full run once failed the test below: stop() closed the connection
+        # before the reading thread sent the request, and http.client opened a
+        # new one, so the engine ran it anyway. This fixes the order that run had.
+        asked: list[str] = []
+        url = self.serve(pause_s=5.0, asked=asked)
+        with mock.patch.object(threading.Thread, "start", autospec=True) as start:
+            upstream = Upstream(url, b"{}", "application/json", 10.0)
+        reader = start.call_args.args[0]
+        upstream.stop()
+        threading.Thread.start(reader)
+        self.assertTrue(upstream.ended(2.0), "the reader waited for an answer it should not ask for")
+        self.assertEqual(asked, [])
 
     def test_stopping_before_the_answer_ends_the_reading_thread(self):
         upstream = Upstream(self.serve(pause_s=5.0), b"{}", "application/json", 10.0)

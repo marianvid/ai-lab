@@ -52,6 +52,10 @@ class Upstream:
         self._connection = http.client.HTTPConnection(
             parts.hostname or "", parts.port, timeout=read_limit_s)
         self._connection.connect()
+        # No reconnecting: `stop()` closes the connection, and http.client
+        # would otherwise open a new one for a request not yet sent, so a
+        # client gone before its request left still had it run in the engine.
+        self._connection.auto_open = 0
         self._stopped = threading.Event()
         self.events: queue.Queue = queue.Queue(maxsize=QUEUED_PIECES)
         self._thread = threading.Thread(target=self._run, args=(data, content_type),
