@@ -204,20 +204,20 @@ class Runtime:
             "last_operation": self.last(instance.id),
         }
 
+    def started_with(self, instance_id: str) -> dict | None:
+        """The settings the running process was started with; None when none is claimed."""
+        return dict(self._active[instance_id]) if instance_id in self._active else None
+
     def active_params(self, instance: Instance) -> dict:
-        """The settings the running process was started with, if they differ.
+        """The settings the running process was started with, where they differ.
 
         A request can ask for a model with settings the entry is not configured
-        for — a bigger context, usually — and the model is then reloaded with
-        them without the stored configuration being touched. Somebody looking
-        at the page would otherwise read the configured value and believe the
-        running model was using it.
+        for (a bigger context, usually); the model is then reloaded with them,
+        the stored configuration untouched. The page would otherwise show the
+        configured value as the one the running model uses.
         """
-        active = self._active.get(instance.id)
-        if not active:
-            return {}
-        return {key: value for key, value in active.items()
-                if instance.params.get(key) != value}
+        active = self.started_with(instance.id) or {}
+        return {key: value for key, value in active.items() if instance.params.get(key) != value}
 
     def last(self, instance_id: str) -> dict | None:
         """The last load, unload or swap of an instance, or None."""

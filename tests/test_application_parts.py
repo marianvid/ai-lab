@@ -8,12 +8,12 @@ from types import SimpleNamespace
 from typing import Any, cast
 from unittest import mock
 
-from ai_lab.application.downloads import _candidates
+from ai_lab.application.downloads import repositories_for
 from ai_lab.application.engine_maintenance import EngineMaintenanceService, MaintenanceParts
 from ai_lab.application.instance_config import (
     InstanceConfiguration,
-    _free_port,
-    _supported_model_ids,
+    free_port,
+    supported_model_ids,
 )
 from ai_lab.application.instances import InstanceParts, InstanceService
 from ai_lab.application.move_jobs import MoveCancelledError, MoveJobStore
@@ -38,9 +38,9 @@ class DownloadsTests(unittest.TestCase):
     def test_the_repository_for_the_task_comes_first(self):
         generation, edit = repository("comfyui", task="gen"), repository("comfyui", task="edit")
         config = SimpleNamespace(repositories=[generation, edit, repository("gguf")])
-        self.assertEqual(_candidates(config, "comfyui", "core", "edit"), [edit])
-        self.assertEqual(_candidates(config, "comfyui", "core", ""), [generation, edit])
-        self.assertEqual(_candidates(config, "comfyui", "fast", ""), [])
+        self.assertEqual(repositories_for(config, "comfyui", "core", "edit"), [edit])
+        self.assertEqual(repositories_for(config, "comfyui", "core", ""), [generation, edit])
+        self.assertEqual(repositories_for(config, "comfyui", "fast", ""), [])
 
 
 class Status:
@@ -84,17 +84,17 @@ class InstanceConfigTests(unittest.TestCase):
         description = {"formats": ["safetensors"], "tasks": ["speech"]}
         models = [{"id": "a", "name": "voice", "format": "safetensors", "task": "speech"},
                   {"id": "b", "name": "other", "format": "safetensors", "task": "speech"}]
-        self.assertEqual(_supported_model_ids(engine, description, models), ["a"])
-        self.assertIsNone(_supported_model_ids(SimpleNamespace(), description, models))
+        self.assertEqual(supported_model_ids(engine, description, models), ["a"])
+        self.assertIsNone(supported_model_ids(SimpleNamespace(), description, models))
 
     def test_a_port_taken_or_the_manager_s_own_is_refused(self):
         config = SimpleNamespace(port=8090, instances=[SimpleNamespace(id="a", port=8080)])
-        self.assertEqual(_free_port(config, "b", 8081), 8081)
-        self.assertEqual(_free_port(config, "a", 8080), 8080)
+        self.assertEqual(free_port(config, "b", 8081), 8081)
+        self.assertEqual(free_port(config, "a", 8080), 8080)
         with self.assertRaisesRegex(ValueError, "already taken"):
-            _free_port(config, "b", 8080)
+            free_port(config, "b", 8080)
         with self.assertRaisesRegex(ValueError, "manager's own"):
-            _free_port(config, "b", 8090)
+            free_port(config, "b", 8090)
 
 
 class Store:

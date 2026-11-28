@@ -201,13 +201,16 @@ class ProviderPoolTests(unittest.TestCase):
 
     def test_a_call_that_may_not_be_held_never_waits_through_a_pause(self):
         raw = {**RAW, "vendors": {"anthropic": {**ANTHROPIC, "rate_limit_waits_s": [300]}}}
-        self.runner = ScriptedRunner(ok())
+        self.runner = ScriptedRunner(failed("429 Too Many Requests"), ok())
         pool = ProviderPool(ProvidersConfig.from_mapping(raw),
                             UsageLog(Path(self._temporary.name)), runner=self.runner)
-        pool._gates["anthropic"].rate_limited()
+        unheld = {**REQUEST, "ai_lab": {"hold": False}}
+        with self.assertRaises(ProviderVendorLimitedError):
+            pool.complete(CHAT, unheld)         # refused once: the vendor pauses 300 s
+        self.assertEqual(len(self.runner.calls), 1)
         with self.assertRaises(ProviderVendorLimitedError) as caught:
-            pool.complete(CHAT, {**REQUEST, "ai_lab": {"hold": False}})
-        self.assertEqual(self.runner.calls, [])
+            pool.complete(CHAT, unheld)
+        self.assertEqual(len(self.runner.calls), 1, "a call ran through the pause")
         self.assertTrue(caught.exception.detail["ai_lab"]["detail"]["retry_at"])
 
     def test_hold_must_be_true_or_false(self):

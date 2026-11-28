@@ -345,7 +345,7 @@ class FailedLoadTests(unittest.TestCase):
         self.assertFalse(operation.ok)
         self.assertEqual(host.stopped, ["qwen"], "the engine still filling the card")
         self.assertFalse(host.status("qwen").running)
-        self.assertNotIn("qwen", runtime._active)  # noqa: SLF001
+        self.assertIsNone(runtime.started_with("qwen"))
 
     def test_an_engine_that_exits_during_the_readiness_wait_leaves_nothing_behind(self):
         # The reviewer's item 20: only the timeout branch was checked for this.
@@ -368,7 +368,14 @@ class FailedLoadTests(unittest.TestCase):
         self.assertIn("error loading model", operation.error)
         self.assertEqual(host.stopped, ["qwen"], "its unit was not stopped after it exited")
         self.assertFalse(host.status("qwen").running)
-        self.assertNotIn("qwen", runtime._active)  # noqa: SLF001
+        self.assertIsNone(runtime.started_with("qwen"))
+
+    def test_a_load_that_answers_claims_the_settings_it_started_with(self):
+        host = FakeHost()
+        runtime = Runtime(host, EventBus(), sample_interval_s=0)
+        operation = runtime.load(instance(), model(), FakeEngine(ready_after=0, host=host))
+        self.assertTrue(operation.ok, operation.error)
+        self.assertEqual(runtime.started_with("qwen"), instance().params)
 
     def test_a_refused_load_claims_no_settings(self):
         host = FakeHost()
@@ -378,7 +385,7 @@ class FailedLoadTests(unittest.TestCase):
         engine = FakeEngine(ready_after=0)
         operation = runtime.load(instance(), model(), engine)
         self.assertFalse(operation.ok)
-        self.assertNotIn("qwen", runtime._active)  # noqa: SLF001
+        self.assertIsNone(runtime.started_with("qwen"))
         self.assertEqual(host.started, [], "nothing was started")
 
 

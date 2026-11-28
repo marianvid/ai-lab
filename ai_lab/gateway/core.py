@@ -68,7 +68,7 @@ class Gateway:
         self.max_upload_dimension = limits.max_upload_dimension
         # Stall and safety limits and the default answer cap (`limits.Patience`).
         self.patience = limits.patience
-        self.watches = EngineWatches(self._restart_stalled)    # main.py: watch_card
+        self.watches = EngineWatches(self.restart_stalled)    # main.py: watch_card
         self._memory: CardMemory = memory or GatewayResources(
             operations, limits.quiet_mb, limits.quiet_timeout_s, limits.poll_s)
         self._counters = GatewayCounters()
@@ -280,7 +280,7 @@ class Gateway:
         """An engine had requests and did no work: restart it, once (`restart.py`)."""
         return self.watches.stalls.report(instance_id, reason)
 
-    def _restart_stalled(self, instance_id: str, reason: str) -> None:
+    def restart_stalled(self, instance_id: str, reason: str) -> None:
         """Stop the stalled engine and turn away whoever waits for it; the next request loads it."""
         try:
             self._operations.unload(instance_id)

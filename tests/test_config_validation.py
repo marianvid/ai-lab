@@ -72,13 +72,13 @@ class ConfigurationValidationTests(unittest.TestCase):
                                    page_engines={'comfyui'})
 
     def test_saving_an_entry_whose_page_lands_on_a_taken_port_is_refused(self):
-        from ai_lab.application.instance_config import _refuse_page_clashes
+        from ai_lab.application.instance_config import refuse_page_clashes
         config = self.base()
         config.instances.append(Instance('chat', 'llamacpp', 'gguf/chat', 18100))
         with self.assertRaisesRegex(ValueError, "which is chat's port"):
-            _refuse_page_clashes(config, Registry())
+            refuse_page_clashes(config, Registry())
         config.instances[1].port = 18101
-        _refuse_page_clashes(config, Registry())
+        refuse_page_clashes(config, Registry())
 
     def test_the_engines_with_a_page_of_their_own(self):
         self.assertEqual(Registry().page_engines(), {

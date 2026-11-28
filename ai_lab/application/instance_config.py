@@ -88,7 +88,7 @@ class InstanceConfiguration:
         models = self.models()
         engines = self.engines.describe(capabilities)
         for description in engines:
-            supported = _supported_model_ids(self.engines.get(description["id"]),
+            supported = supported_model_ids(self.engines.get(description["id"]),
                                              description, models)
             if supported is not None:
                 description["supported_model_ids"] = supported
@@ -129,7 +129,7 @@ class InstanceConfiguration:
             if any(item.port == instance.port for item in config.instances):
                 raise ValueError(f"Port {instance.port} is already in use")
             config.instances.append(instance)
-            _refuse_page_clashes(config, self.engines, self._sections)
+            refuse_page_clashes(config, self.engines, self._sections)
         self._changed("instances")
         return asdict(instance)
 
@@ -161,8 +161,8 @@ class InstanceConfiguration:
             if "model_id" in changes:
                 instance.model_id = str(changes["model_id"])
             if "port" in changes:
-                instance.port = _free_port(config, instance_id, _port(changes["port"]))
-                _refuse_page_clashes(config, self.engines, self._sections)
+                instance.port = free_port(config, instance_id, _port(changes["port"]))
+                refuse_page_clashes(config, self.engines, self._sections)
         self._changed("instances")
         running = self.host.status(instance_id).running
         return {"id": instance_id, "applied": not running,
@@ -180,7 +180,7 @@ class InstanceConfiguration:
         self._changed("instances")
 
 
-def _supported_model_ids(engine, description: dict, models: list[dict]) -> list[str] | None:
+def supported_model_ids(engine, description: dict, models: list[dict]) -> list[str] | None:
     """The models an engine that names its models is configured for; None when it names none."""
     configured_names = next((names for names in
                              (getattr(engine, attribute, None) for attribute in CONFIGURED_NAMES)
@@ -193,7 +193,7 @@ def _supported_model_ids(engine, description: dict, models: list[dict]) -> list[
             and model["task"] in description["tasks"]]
 
 
-def _refuse_page_clashes(config, engines, sections=None) -> None:
+def refuse_page_clashes(config, engines, sections=None) -> None:
     """ValueError when an engine's own page would land on a taken or absent port.
 
     A test's stand-in registry may not have `page_engines`; then none is
@@ -213,7 +213,7 @@ def _port(value) -> int:
     return port
 
 
-def _free_port(config, instance_id: str, port: int) -> int:
+def free_port(config, instance_id: str, port: int) -> int:
     """`port`, after checking no other entry and not the manager itself uses it."""
     if any(item.id != instance_id and item.port == port for item in config.instances):
         raise ValueError(f"Port {port} is already taken by another model")

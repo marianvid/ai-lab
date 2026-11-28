@@ -250,10 +250,12 @@ class DownloadTests(DownloadSetUp):
 
         manager.cancel(transfer.id)
         self.assertEqual(transfer.state, State.CANCELLED)
+        self.assertEqual(manager.working_on(), transfer.id, "the worker let go before its read returned")
         release.set()
         deadline = time.monotonic() + 2
-        while manager._worker and manager._worker.is_alive() and time.monotonic() < deadline:
+        while manager.working_on() is not None and time.monotonic() < deadline:
             time.sleep(0.01)
+        self.assertIsNone(manager.working_on(), "the worker never finished the cancelled read")
         self.assertEqual(transfer.state, State.CANCELLED,
                          "the worker changed a cancellation into a failure")
 

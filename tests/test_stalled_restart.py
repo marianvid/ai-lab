@@ -2,11 +2,9 @@
 
 import unittest
 
-from ai_lab.gateway.core import Gateway
-from ai_lab.gateway.limits import GatewayLimits
 from ai_lab.gateway.progress import ProgressBook
 from ai_lab.gateway.restart import StalledEngines
-from ai_lab.gateway.state import Shape
+from tests.test_gateway import FakeOperations, quick, two_models
 
 
 class StalledEnginesTests(unittest.TestCase):
@@ -44,52 +42,51 @@ class StalledEnginesTests(unittest.TestCase):
         self.assertTrue(done.wait(2.0))
 
 
-class Operations:
-    """Just enough of `CardOperations` for a restart."""
-
-    def __init__(self, fails=False):
-        self.unloaded = []
-        self.fails = fails
+class Refuses(FakeOperations):
+    """The card's operations, whose stop fails."""
 
     def unload(self, instance_id):
-        if self.fails:
-            raise RuntimeError("systemd said no")
-        self.unloaded.append(instance_id)
+        raise RuntimeError("systemd said no")
+
+
+def in_flight(gateway) -> dict:
+    """Requests in flight per loaded model, as the page reads them."""
+    return {item["instance_id"]: item["in_flight"] for item in gateway.stats()["loaded"]}
 
 
 class GatewayRestartTests(unittest.TestCase):
-    def gateway(self, operations):
-        return Gateway(operations, GatewayLimits(), memory=object())  # type: ignore[arg-type]
-
     def test_the_stalled_engine_is_stopped_and_its_watch_forgotten(self):
-        operations = Operations()
-        gateway = self.gateway(operations)
+        operations = two_models(reviewer=True)
+        gateway = quick(operations)
         book: ProgressBook = gateway.watches.book
-        first = book.of("qwen", 8141, dict)
-        gateway._restart_stalled("qwen", "engine stalled: it did no work for 61 s")  # noqa: SLF001
-        self.assertEqual(operations.unloaded, ["qwen"])
-        self.assertIsNot(book.of("qwen", 8141, dict), first, "the counters start again")
-        self.assertIn("qwen restarted", gateway._counters.last_error)  # noqa: SLF001
+        first = book.of("reviewer", 8083, dict)
+        gateway.restart_stalled("reviewer", "engine stalled: it did no work for 61 s")
+        self.assertEqual(operations.unloads, ["reviewer"])
+        self.assertIsNot(book.of("reviewer", 8083, dict), first, "the counters start again")
+        self.assertIn("reviewer restarted", gateway.stats()["last_error"])
 
     def test_only_the_stalled_engine_is_forgotten_the_others_keep_their_counts(self):
         # The line-by-line read's m2: a stall in one engine reset everything,
         # so a healthy model answering beside it lost its count and its place.
-        gateway = self.gateway(Operations())
-        scheduler = gateway._scheduler  # noqa: SLF001
-        healthy, stalled = Shape.of("coder", {}), Shape.of("qwen", {})
-        scheduler.adopt(healthy, stalled)
-        scheduler._state.loaded[healthy] = 2  # noqa: SLF001  two answers in flight
-        scheduler._state.loaded[stalled] = 1  # noqa: SLF001
-        gateway._restart_stalled("qwen", "engine stalled")  # noqa: SLF001
-        counts = {item["shape"]: item["in_flight"] for item in scheduler.state()["loaded"]}
-        self.assertEqual(counts, {healthy: 2})
-        self.assertIsNotNone(gateway.replacements.since("qwen", 0))
+        gateway = quick(two_models(coder=True, reviewer=True))
+        healthy, stalled = gateway.acquire("coder"), gateway.acquire("reviewer")
+        self.assertEqual(in_flight(gateway), {"coder": 1, "reviewer": 1})
+        gateway.restart_stalled("reviewer", "engine stalled")
+        self.assertEqual(in_flight(gateway), {"coder": 1})
+        stalled.release()                       # its place went with the restart
+        self.assertEqual(in_flight(gateway), {"coder": 1})
+        healthy.release()
+        self.assertIsNotNone(gateway.replacements.since("reviewer", 0))
         self.assertIsNone(gateway.replacements.since("coder", 0))
 
     def test_a_stop_that_fails_is_said_and_the_queue_still_cleared(self):
-        gateway = self.gateway(Operations(fails=True))
-        gateway._restart_stalled("qwen", "engine stalled")  # noqa: SLF001
-        self.assertIn("stopping qwen failed", gateway._counters.last_error)  # noqa: SLF001
+        gateway = quick(Refuses(two_models(reviewer=True).instances()))
+        stalled = gateway.acquire("reviewer")
+        gateway.restart_stalled("reviewer", "engine stalled")
+        self.assertIn("stopping reviewer failed", gateway.stats()["last_error"])
+        # Its stop failed, so it is still on the card; the request's place went.
+        self.assertEqual(in_flight(gateway), {"reviewer": 0})
+        stalled.release()
 
 
 if __name__ == "__main__":

@@ -143,6 +143,8 @@ class DownloadManager:
         self._lock = threading.RLock()
         self._open = opener or _open_range
         self._worker: threading.Thread | None = None
+        # The transfer the worker is downloading now, if any (`working_on`).
+        self._current: str | None = None
 
     # -- queue -------------------------------------------------------------
 
@@ -184,6 +186,15 @@ class DownloadManager:
         with self._lock:
             return [item.json() for item in self._transfers.values()]
 
+    def working_on(self) -> str | None:
+        """The id of the transfer being downloaded now; None between transfers.
+
+        A cancelled transfer stays in the worker's hands until its last read
+        returns: only then is what the worker does with it final.
+        """
+        with self._lock:
+            return self._current
+
     # -- the worker --------------------------------------------------------
 
     def _ensure_worker(self) -> None:
@@ -215,7 +226,13 @@ class DownloadManager:
             # the second one must not run the finished transfer again (L29).
             if transfer is None or plan is None or transfer.state is not State.QUEUED:
                 continue
-            self._download(transfer, *plan)
+            with self._lock:
+                self._current = transfer_id
+            try:
+                self._download(transfer, *plan)
+            finally:
+                with self._lock:
+                    self._current = None
 
     def _announce(self, force: bool = False) -> None:
         if self._bus is None:

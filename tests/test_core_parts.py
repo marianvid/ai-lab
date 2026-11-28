@@ -97,7 +97,7 @@ class Bus(EventBus):
     def subscribe(self):
         subscription = super().subscribe()
         for event in self.waiting:
-            subscription._queue.put(event)
+            self.publish(event)                 # reaches the one subscriber just made
         return subscription
 
 

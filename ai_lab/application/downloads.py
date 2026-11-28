@@ -121,7 +121,7 @@ class ModelDownloadService:
         same kind of file and are kept apart. A set that says which job it is
         for picks the matching one instead of whichever comes first.
         """
-        candidates = _candidates(config, format_name, root_id, task)
+        candidates = repositories_for(config, format_name, root_id, task)
         if not candidates:
             raise ValueError(
                 f"No repository is configured for {format_name} models. "
@@ -200,7 +200,7 @@ class ModelDownloadService:
         self.downloads.cancel(transfer_id)
 
 
-def _candidates(config, format_name: str, root_id: str, task: str) -> list:
+def repositories_for(config, format_name: str, root_id: str, task: str) -> list:
     """The repositories of this format in this storage tier, those for `task` first."""
     candidates = [item for item in config.repositories
                   if item.format == format_name and item.root_id == root_id]

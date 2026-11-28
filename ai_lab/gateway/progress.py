@@ -181,7 +181,7 @@ class EngineWatches:
     """What the gateway keeps on its engines' health: their progress, and the restarts of stalled ones.
 
     `restart(instance_id, reason)` is the gateway's own way of stopping an engine
-    (`Gateway._restart_stalled`); it runs once per stall (`restart.StalledEngines`).
+    (`Gateway.restart_stalled`); it runs once per stall (`restart.StalledEngines`).
     """
 
     def __init__(self, restart: Callable[[str, str], None],
