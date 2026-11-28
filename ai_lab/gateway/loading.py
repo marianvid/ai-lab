@@ -22,12 +22,18 @@ from collections.abc import Callable
 from typing import Protocol
 
 from .. import budget
+from ..config.policy import LOAD_S
 from ..shared.unexpected import READING_FAILED, note
 from .errors import CouldNotLoadError
 from .eviction import EvictionPlanner
 from .state import Shape
 from .stats import GatewayCounters
 from .card_operations import CardOperations
+
+# How often a switch asks whether an engine already starting with the wanted
+# settings (the page's Load or Apply) answers yet. How long it waits is the
+# runtime's own load limit (`CardLoader.starting_wait_s`).
+STARTING_POLL_S = 1.0
 
 
 class CardMemory(Protocol):
@@ -70,6 +76,11 @@ class CardLoader:
     """
 
     HISTORY = 50
+    # How long a switch waits for an engine already starting with the wanted
+    # settings before it starts it again itself: the runtime's own load limit
+    # (`limits.runtime.load_s`), set by the gateway. Shorter, a slow first
+    # compile would be stopped as a stray and loaded twice.
+    starting_wait_s: float = LOAD_S
 
     def __init__(self, operations: CardOperations, memory: CardMemory,
                  counters: GatewayCounters, scheduled: Callable[[], dict],
@@ -133,9 +144,22 @@ class CardLoader:
         if any(not item["ready"] for item in running):
             self.card_changed()         # still coming up: ask again next time
             return
-        adopt(*[Shape.of(item["id"], {**item.get("params", {}),
-                                      **item.get("active_params", {})})
-                for item in running])
+        adopt(*[self.running_shape(item) for item in running])
+
+    def running_shape(self, item: dict) -> Shape:
+        """The shape a running engine serves, spelled the way a request's is.
+
+        A request's shape is the entry's settings checked by its engine
+        (`effective_params`: defaults filled, numbers as numbers). Adopting the
+        listing's raw settings instead made a shape that looked different from
+        the request for the same thing, and the first request reloaded a model
+        that was already there.
+        """
+        running = item.get("active_params", {})
+        try:
+            return Shape.of(item["id"], self.operations.effective_params(item["id"], running))
+        except (KeyError, ValueError):
+            return Shape.of(item["id"], {**item.get("params", {}), **running})
 
     def make_room(self, shape: Shape, loaded: list[dict]) -> list | None:
         """Choose victims from cached memory figures under the scheduler lock."""
@@ -190,8 +214,7 @@ class CardLoader:
     def put_on_card(self, shape: Shape, victims: tuple = ()) -> None:
         """Take those off, wait for the card to go quiet, then load this.
 
-        `victims` is what the scheduler decided has to go. Empty means this
-        fits beside what is already there and nothing is disturbed.
+        `victims`: what the scheduler decided has to go; empty, nothing is disturbed.
 
         A manager restart or a machine boot can leave engines up that nothing
         here knows about. Those are cleared too, on the first switch after such
@@ -200,7 +223,9 @@ class CardLoader:
         """
         started = time.perf_counter()
         self._take_resweep()            # this sweep answers any change made before it
-        unloaded = self._clear(victims)
+        if self._take_up(shape, victims, listing := self.operations.instances()):
+            return
+        unloaded = self._clear(victims, listing)
         try:
             self._memory.wait_until_quiet(unloaded)
             self.read_the_card()
@@ -227,17 +252,54 @@ class CardLoader:
         })
         del self._counters.history[:-self.HISTORY]
 
-    def _clear(self, victims: tuple = ()) -> list[str]:
+    def _take_up(self, shape: Shape, victims: tuple, listing: list[dict]) -> bool:
+        """Use the engine already running with these settings, if there is one; True when so.
+
+        Started outside the queue with these very settings (the page's Load or
+        Apply, 23 and 24 November): stopping it to start it again was a second
+        load of 40 to 60 s for nothing, and the wait the first calls saw.
+        """
+        now = self._already_up(shape, listing)
+        if now is None:
+            return False
+        if self._clear(victims, now, keep=shape.instance_id):
+            self.read_the_card()        # what the cleared ones held is back
+        self._counters.switches += 1
+        return True
+
+    def _already_up(self, shape: Shape, listing: list[dict]) -> list[dict] | None:
+        """The listing once this entry runs, ready, with exactly these settings; None if it does not.
+
+        An engine still coming up is waited for (`starting_wait_s`), not taken
+        for a stray: the adoption leaves such an engine for later, and the
+        request that arrived meanwhile used to stop it and load it again.
+        Anything else — not running, other settings, never ready — is None,
+        and the switch goes on as before.
+        """
+        deadline = time.monotonic() + self.starting_wait_s
+        while True:
+            item = next((entry for entry in listing if entry["id"] == shape.instance_id), None)
+            if item is None or not item["running"] or self.running_shape(item) != shape:
+                return None
+            if item["ready"]:
+                return listing
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(STARTING_POLL_S)
+            listing = self.operations.instances()
+
+    def _clear(self, victims: tuple, listing: list[dict], keep: str = "") -> list[str]:
         """Unload what was chosen, and anything nothing here knows about.
 
         The second half is the point of sweeping rather than unloading by name:
         a manager restart can leave an engine running that the scheduler never
         adopted, and its memory is real whether or not this knows about it.
+        `keep` is the entry this switch is for when it is already up.
         """
-        wanted = {shape.instance_id for shape in victims}
-        known = {item.instance_id for item in self._scheduled_shapes()}
+        wanted = {shape.instance_id for shape in victims} - {keep}
+        known = {item.instance_id for item in self._scheduled_shapes()} | {keep}
         stopped = []
-        for instance in self.operations.instances():
+        for instance in listing:
             if not instance["running"]:
                 continue
             # The chosen victims, and anything running that the scheduler

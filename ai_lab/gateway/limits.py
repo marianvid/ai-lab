@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
-from ..config.policy import (BETWEEN_BYTES_S, DEFAULT_MAX_TOKENS, FIRST_BYTE_S,
+from ..config.policy import (BETWEEN_BYTES_S, DEFAULT_MAX_TOKENS, FIRST_BYTE_S, LOAD_S,
                              MAX_WAITING, QUIET_MB, QUIET_POLL_S, QUIET_TIMEOUT_S,
                              SAFETY_S, STALL_S)
 
@@ -66,3 +66,6 @@ class GatewayLimits:
     max_upload_pixels: int = 0
     max_upload_dimension: int = 0
     patience: Patience = field(default_factory=Patience)
+    # How long a load may take to answer (`limits.runtime.load_s`): also how
+    # long a switch waits for an engine already starting (`loading._already_up`).
+    load_s: float = LOAD_S

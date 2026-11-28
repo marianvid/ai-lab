@@ -16,6 +16,7 @@ import threading
 import time
 import unittest
 from types import SimpleNamespace
+from unittest import mock
 from typing import Any, cast
 
 from ai_lab import budget
@@ -23,6 +24,7 @@ from ai_lab.engines.base import (ANTHROPIC_PATHS, OPENAI_PATHS, ParamSpec,
                                  validate)
 from ai_lab.gateway.core import (CardBusyError, CouldNotLoadError, Gateway, GatewayLimits, NotConfiguredError,
                             ShapeNotServedError)
+from ai_lab.gateway import loading
 from ai_lab.gateway.resources import GatewayResources
 from ai_lab.gateway.admission.scheduler import WillNotFitError
 from ai_lab.gateway.stats import shapes_offered
@@ -1763,6 +1765,54 @@ class TaskTimeoutTests(unittest.TestCase):
         gateway.apply_settings({"task_timeouts": {"ocr": {"first_byte_s": 45.0,
                                                            "between_bytes_s": 20.0}}})
         self.assertEqual(gateway.timeouts_for(Task.OCR), (45.0, 20.0))
+
+
+class AlreadyUpTests(unittest.TestCase):
+    """23 November 17:31:45: after the page's Apply, the first request loaded the model again."""
+
+    def setUp(self):
+        patch = mock.patch.object(loading, "STARTING_POLL_S", 0.01)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.operations = FakeOperations([entry("qwen38", "nvfp4/qwen", 8001, running=True)])
+        self.model = self.operations._entries["qwen38"]
+
+    def ask(self):
+        gateway = quick(self.operations)
+        gateway.card_changed()                  # what the Apply route reports
+        with gateway.acquire("qwen38"):
+            pass
+        return gateway
+
+    def test_an_engine_still_starting_is_waited_for_not_started_again(self):
+        self.model["ready"] = False
+        threading.Timer(0.2, lambda: self.model.update(ready=True)).start()
+        gateway = self.ask()
+        self.assertEqual((self.operations.loads, self.operations.unloads), ([], []))
+        self.assertEqual(loaded_names(gateway), ["qwen38"])
+
+    def test_settings_written_in_another_spelling_are_the_same_shape(self):
+        for written in ({"context_size": 32768}, {"context_size": "32768", "parallel": 1}):
+            with self.subTest(written=written):
+                self.model["params"] = written
+                self.ask()
+                self.assertEqual((self.operations.loads, self.operations.unloads), ([], []))
+
+    def test_an_engine_running_other_settings_is_still_reloaded(self):
+        self.model["active_params"] = {"context_size": 65536}
+        self.model["ready"] = False             # a load the adoption cannot take up yet
+        self.ask()
+        self.assertEqual(self.operations.unloads, ["qwen38"])
+        self.assertEqual(self.operations.loads, ["qwen38"])
+
+    def test_an_engine_that_never_answers_is_started_again(self):
+        self.model["ready"] = False
+        gateway = Gateway(self.operations, GatewayLimits(quiet_timeout_s=1.0, poll_s=0.001,
+                                                         load_s=0.05))
+        gateway.card_changed()
+        with gateway.acquire("qwen38"):
+            pass
+        self.assertEqual(self.operations.loads, ["qwen38"])
 
 
 if __name__ == "__main__":

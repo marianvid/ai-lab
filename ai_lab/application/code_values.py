@@ -118,6 +118,9 @@ VALUES: tuple[CodeValue, ...] = (
                   "then a minute without a counted token is a long step, not a stall."),
     _wait("gpu_health/service.py", "FRESH_S", "Card working: newest reading at most",
           "How old the card's newest reading may be to say whether it is computing now."),
+    _wait("gateway/loading.py", "STARTING_POLL_S", "Engine already starting: asked every",
+          "How often a switch asks whether an engine already starting with the wanted "
+          "settings answers yet; it waits as long as the model load limit."),
     _wait("gpu_health/monitor.py", "ANALYSIS_S", "GPU health: analysis every",
           "How often the readings are analysed into windows and alarms."),
     CodeValue("gpu_health/store.py", "FIVE_MINUTES", "GPU health: folded rows", "s",

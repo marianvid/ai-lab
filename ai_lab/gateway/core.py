@@ -61,8 +61,7 @@ class Gateway:
         self.poll_s = limits.poll_s
         self.first_byte_s = limits.first_byte_s
         self.between_bytes_s = limits.between_bytes_s
-        # Per-task overrides of the two waits above, keyed by `Task.value`.
-        # Missing keys, or a task with no override, fall back to the defaults.
+        # Per-task overrides of the two waits above, by `Task.value`; else the defaults.
         self.task_timeouts = dict(limits.task_timeouts)
         self.max_upload_bytes = limits.max_upload_bytes
         self.max_upload_pixels = limits.max_upload_pixels
@@ -78,6 +77,7 @@ class Gateway:
                                    max_waiting=limits.max_waiting)
         self._loader = CardLoader(operations, self._memory, self._counters,
                                   self._scheduler.state, self._catalogue.engine_name_of)
+        self._loader.starting_wait_s = limits.load_s      # what the runtime waits for a load
         self.control = GatewayControl(self._scheduler)
         self.replacements = Replacements()    # taken off for another (A5, A7), and the log (A9)
 
