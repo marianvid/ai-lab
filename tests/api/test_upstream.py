@@ -2,10 +2,12 @@
 
 import threading
 import time
+import types
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
+from ai_lab.api import upstream as upstream_module
 from ai_lab.api.upstream import END, FAILED, HEAD, PIECE, Upstream
 
 
@@ -66,18 +68,25 @@ class UpstreamTests(unittest.TestCase):
         # new one, so the engine ran it anyway. This fixes the order that run had.
         asked: list[str] = []
         url = self.serve(pause_s=5.0, asked=asked)
-        with mock.patch.object(threading.Thread, "start", autospec=True) as start:
+        held: list[threading.Thread] = []
+
+        class Held(threading.Thread):
+            """The reading thread, started only when the test says (no other thread is held)."""
+
+            def start(self):
+                held.append(self)
+        module = types.SimpleNamespace(Thread=Held, Event=threading.Event)
+        with mock.patch.object(upstream_module, "threading", module):
             upstream = Upstream(url, b"{}", "application/json", 10.0)
-        reader = start.call_args.args[0]
         upstream.stop()
-        threading.Thread.start(reader)
+        threading.Thread.start(held[0])
         self.assertTrue(upstream.ended(2.0), "the reader waited for an answer it should not ask for")
         self.assertEqual(asked, [])
 
     def test_stopping_before_the_answer_ends_the_reading_thread(self):
         upstream = Upstream(self.serve(pause_s=5.0), b"{}", "application/json", 10.0)
         upstream.stop()
-        self.assertTrue(upstream.ended(5.0))
+        self.assertTrue(upstream.ended(5.0), "the reader was still running 5 s after stop()")
         self.assertTrue(upstream.events.empty(), "nothing is handed over once stopped")
 
     def test_an_engine_that_is_not_there_fails_at_once(self):
