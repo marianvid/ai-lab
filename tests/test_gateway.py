@@ -533,13 +533,13 @@ class DescribingTests(unittest.TestCase):
             quick(self.operations()).describe("gpt-4")
 
     def test_the_route_keeps_the_openai_shape(self):
-        from ai_lab.api.routes.gateway import _one_model
+        from ai_lab.api.routes.gateway import one_model
         gateway = quick(self.operations())
-        listed = _one_model(gateway.catalogue()[0])
+        listed = one_model(gateway.catalogue()[0])
         self.assertEqual(listed["object"], "model")
         self.assertEqual(listed["ai_lab"]["capabilities"], ["images", "tools"])
         self.assertNotIn("params", listed["ai_lab"], "the listing stays short")
-        one = _one_model(gateway.describe("coder"), detailed=True)
+        one = one_model(gateway.describe("coder"), detailed=True)
         self.assertIn("params", one["ai_lab"])
         self.assertEqual(one["ai_lab"]["model_id"], "gguf/qwen/Qwen3.6-35B")
 
@@ -1587,14 +1587,17 @@ class QueueRunsTests(unittest.TestCase):
         operations = busy_models(coder=True)
         gateway = quick(operations)
         held = gateway.acquire("coder")
-        for shape in shapes:
-            threading.Thread(target=lambda s=shape: _ignore(gateway.acquire, s),
+        self.addCleanup(gateway.reset, "the test is over")      # turns the waiters away
+        for count, shape in enumerate(shapes, start=1):
+            name, settings = shape if isinstance(shape, tuple) else (shape, None)
+            threading.Thread(target=lambda n=name, s=settings: _ignore(gateway.acquire, n,
+                                                                       settings=s),
                              daemon=True).start()
-            time.sleep(0.03)
-        time.sleep(0.05)
-        runs = gateway.stats()["queue_runs"]
+            until(lambda c=count: gateway.stats()["waiting"] == c)
+        stats = gateway.stats()
+        self.waiting_for = [(row["instance_id"], row["waiting"]) for row in stats["waiting_for"]]
         held.release()
-        return [(run["instance_id"], run["requests"]) for run in runs]
+        return [(run["instance_id"], run["requests"]) for run in stats["queue_runs"]]
 
     def test_requests_next_to_each_other_are_one_turn(self):
         self.assertEqual(self.queued("reviewer", "reviewer", "reviewer"),
@@ -1610,6 +1613,13 @@ class QueueRunsTests(unittest.TestCase):
         # between them.
         self.assertEqual(self.queued("reviewer", "coder", "reviewer"),
                          [("reviewer", 1), ("coder", 1), ("reviewer", 1)])
+
+    def test_one_entry_with_other_settings_reads_as_one_turn_and_one_model(self):
+        # Grouped by entry on the page; the scheduler groups by entry and
+        # settings, so those two are two runs there (audit L3).
+        runs = self.queued("reviewer", ("reviewer", {"context_size": 65536}), "coder")
+        self.assertEqual(runs, [("reviewer", 2), ("coder", 1)])
+        self.assertEqual(self.waiting_for, [("reviewer", 2), ("coder", 1)])
 
     def test_an_empty_queue_has_no_turns(self):
         gateway = quick(busy_models(coder=True))

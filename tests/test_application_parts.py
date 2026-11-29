@@ -177,7 +177,7 @@ class ChangesTests(unittest.TestCase):
 class DetectTests(unittest.TestCase):
     def test_each_engine_s_program_is_read_from_its_section(self):
         settings = {"vllm": {"binary": "/opt/ai/vllm/bin/vllm"}, "nemo": None}
-        self.assertEqual(detect._binaries(settings, ("vllm", "nemo", "onnx")),
+        self.assertEqual(detect.engine_binaries(settings, ("vllm", "nemo", "onnx")),
                          {"vllm": "/opt/ai/vllm/bin/vllm", "nemo": None, "onnx": None})
 
     def test_a_mac_gets_the_mac_host(self):

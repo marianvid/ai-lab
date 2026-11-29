@@ -98,11 +98,11 @@ class ForwardTests(unittest.TestCase):
 
 class DescriptionTests(unittest.TestCase):
     def test_one_models_details_carry_the_live_pool(self):
-        from ai_lab.api.routes.gateway import _one_model
+        from ai_lab.api.routes.gateway import one_model
         row = {"id": "q", "engine": "vllm", "loaded": True, "ready": True, "port": 8141,
                "shapes": [], "task": "text-generation", "capabilities": [],
                "params": {}, "live": {"kv_cache_tokens": 130389}}
-        self.assertEqual(_one_model(row, detailed=True)["ai_lab"]["live"],
+        self.assertEqual(one_model(row, detailed=True)["ai_lab"]["live"],
                          {"kv_cache_tokens": 130389})
-        self.assertNotIn("live", _one_model(row)["ai_lab"],
+        self.assertNotIn("live", one_model(row)["ai_lab"],
                          "the listing stays short")

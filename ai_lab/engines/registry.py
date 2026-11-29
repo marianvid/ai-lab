@@ -50,11 +50,11 @@ def engine_classes() -> dict[str, type]:
         module = importlib.import_module(module_info.name)
         for _, cls in inspect.getmembers(module, inspect.isclass):
             if cls.__module__ == module.__name__ and _is_engine(cls):
-                _add(found, cls)
+                add_engine_class(found, cls)
     return found
 
 
-def _add(found: dict[str, type], cls: type) -> None:
+def add_engine_class(found: dict[str, type], cls: type) -> None:
     """Register one engine class under its id; a second class with that id is an error."""
     engine_id = getattr(cls, "id", "")
     other = found.get(engine_id)

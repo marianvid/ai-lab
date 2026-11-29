@@ -1,7 +1,7 @@
 import unittest
 from typing import Any, cast
 
-from ai_lab.engines.registry import Registry, _add, engine_classes
+from ai_lab.engines.registry import Registry, add_engine_class, engine_classes
 from ai_lab.types import Capabilities
 
 
@@ -119,9 +119,9 @@ class DuplicateIdTests(unittest.TestCase):
         first = type("First", (), {"id": "same", "__module__": "pkg.first"})
         second = type("Second", (), {"id": "same", "__module__": "pkg.second"})
         found: dict[str, type] = {}
-        _add(found, first)
+        add_engine_class(found, first)
         with self.assertRaisesRegex(ValueError, "pkg.first.First and pkg.second.Second"):
-            _add(found, second)
+            add_engine_class(found, second)
 
 
 if __name__ == "__main__":

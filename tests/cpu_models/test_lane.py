@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, cast
 
 from ai_lab.cpu_models import EMBEDDINGS_PATH, CpuLane, CpuModelsConfig
-from ai_lab.cpu_models.lane import LaneTools, _post
+from ai_lab.cpu_models.lane import LaneTools, post_embeddings
 from tests.support import temporary
 
 RAW = {"binary": "/bin/llama-server",
@@ -184,9 +184,9 @@ class PostTests(unittest.TestCase):
         self.port = self.server.server_address[1]
 
     def test_the_answer_and_the_refusal_are_the_servers_own(self):
-        self.assertEqual(_post(self.port, {"input": ["x"]})["data"][0]["embedding"], [1.0])
+        self.assertEqual(post_embeddings(self.port, {"input": ["x"]})["data"][0]["embedding"], [1.0])
         with self.assertRaisesRegex(ValueError, "too long"):
-            _post(self.port, {"input": ["too long"]})
+            post_embeddings(self.port, {"input": ["too long"]})
 
 
 if __name__ == "__main__":

@@ -112,7 +112,7 @@ class CompanionTests(unittest.TestCase):
         self.assertIn(f"python: {sys.executable}", config)
 
     def test_yue2_readiness_reads_json(self):
-        self.assertTrue(yue2_server._answers_json(io.BytesIO(b"{}")))
+        self.assertTrue(yue2_server.answers_json(io.BytesIO(b"{}")))
 
 
 class Child:

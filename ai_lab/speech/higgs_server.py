@@ -51,10 +51,10 @@ def main() -> None:
         backend.close()
         raise
     try:
-        _wait_for_playground(playground, args.ui_port)
-        server = ThreadingHTTPServer((LOOPBACK, args.port), _host_for(backend))
+        wait_for_playground(playground, args.ui_port)
+        server = ThreadingHTTPServer((LOOPBACK, args.port), host_for(backend))
     except Exception:
-        _stop(playground)
+        stop_playground(playground)
         backend.close()
         raise
     signal.signal(signal.SIGTERM, lambda *_: Thread(
@@ -62,12 +62,12 @@ def main() -> None:
     try:
         server.serve_forever()
     finally:
-        _stop(playground)
+        stop_playground(playground)
         backend.close()
         server.server_close()
 
 
-def _host_for(backend: HiggsBackend) -> type[GenerationHost]:
+def host_for(backend: HiggsBackend) -> type[GenerationHost]:
     """The speech handler, bound to this worker."""
     return type("HiggsHost", (GenerationHost,), {
         "backend": backend, "max_body_bytes": MAX_REQUEST_BYTES,
@@ -86,7 +86,7 @@ def _start_playground(worker_port: int, ui_port: int) -> subprocess.Popen:
         "--port", str(ui_port)], env=env)
 
 
-def _wait_for_playground(playground: subprocess.Popen, ui_port: int) -> None:
+def wait_for_playground(playground: subprocess.Popen, ui_port: int) -> None:
     """Until the page answers its health check; an error if it exits or never does."""
     deadline = time.monotonic() + PLAYGROUND_START_S
     while time.monotonic() < deadline:
@@ -103,7 +103,7 @@ def _wait_for_playground(playground: subprocess.Popen, ui_port: int) -> None:
     raise TimeoutError("Higgs playground did not become ready")
 
 
-def _stop(playground: subprocess.Popen) -> None:
+def stop_playground(playground: subprocess.Popen) -> None:
     """Stop the playground: politely, then for good."""
     if playground.poll() is not None:
         return

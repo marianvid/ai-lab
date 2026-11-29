@@ -23,14 +23,14 @@ def generations(files: Songs, query: dict | None) -> dict:
                if path.is_dir() and not path.name.startswith(".")] if root.is_dir() else []
     # Sorted by time first, so only the page's folders are read in detail. A folder that
     # vanishes meanwhile (deleted while this runs) is left out rather than failing the list.
-    dated = sorted(((when, path) for path in folders if (when := _made(path)) is not None),
+    dated = sorted(((when, path) for path in folders if (when := made_at(path)) is not None),
                    key=lambda item: (item[0], item[1].name), reverse=True)
-    page = [entry for _when, path in dated[offset:offset + limit] if (entry := _entry(path)) is not None]
+    page = [entry for _when, path in dated[offset:offset + limit] if (entry := song_entry(path)) is not None]
     return {"machine": engine.transfer.machine, "total": len(dated), "offset": offset,
             "limit": limit, "generations": page}
 
 
-def _made(folder: Path) -> float | None:
+def made_at(folder: Path) -> float | None:
     """When the generation was finished (its `result.json`, else the folder); None if it is gone."""
     for path in (folder / "result.json", folder):
         try:
@@ -50,10 +50,10 @@ def _count(query: dict | None, key: str, default: int, lowest: int, highest: int
     return int(raw)
 
 
-def _entry(folder: Path) -> dict | None:
+def song_entry(folder: Path) -> dict | None:
     """One generation: its id, when it was made, its size, and what recognises it; None if it is gone."""
     try:
-        made = _made(folder)
+        made = made_at(folder)
         sizes = [path.stat().st_size for path in folder.iterdir()
                  if path.is_file() and not path.name.startswith(".")]
     except FileNotFoundError:

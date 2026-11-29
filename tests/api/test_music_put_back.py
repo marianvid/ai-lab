@@ -167,9 +167,9 @@ class RaceTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def test_a_folder_gone_during_the_list_is_left_out(self):
-        from ai_lab.songs.listing import _entry, _made
-        self.assertIsNone(_made(self.root / "gone"))
-        self.assertIsNone(_entry(self.root / "gone"))
+        from ai_lab.songs.listing import song_entry, made_at
+        self.assertIsNone(made_at(self.root / "gone"))
+        self.assertIsNone(song_entry(self.root / "gone"))
 
     def test_a_second_put_back_racing_the_first_is_a_409(self):
         from unittest.mock import patch

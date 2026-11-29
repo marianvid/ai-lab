@@ -5,7 +5,8 @@ from http import HTTPStatus
 from typing import Any, cast
 
 from ai_lab.multipart import MultipartBody
-from ai_lab.api.routes.gateway import _catalogue, _describe, _forwarder, _stats
+from ai_lab.api.routes.gateway import (forwarder, gateway_stats, model_catalogue,
+                                      model_description)
 from ai_lab.api.server import error_kind, status_for
 from ai_lab.lanes import SideLanes
 from ai_lab.main import parse_arguments
@@ -83,27 +84,27 @@ class FrontDoorTests(unittest.TestCase):
         self.gateway: Any = FakeGateway()
 
     def test_a_subscription_name_never_touches_the_card(self):
-        handle = _forwarder(self.gateway, "/v1/chat/completions", self.lanes)
+        handle = forwarder(self.gateway, "/v1/chat/completions", self.lanes)
         answer = handle(body={"model": "claude/sonnet", "messages": []})
         self.assertEqual(answer, {"object": "chat.completion"})
         self.assertEqual(self.pool.asked, [("/v1/chat/completions", "claude/sonnet")])
         self.assertEqual(self.gateway.acquired, [])
 
     def test_a_subscription_call_is_told_whether_its_client_is_still_there(self):
-        handle = _forwarder(self.gateway, "/v1/chat/completions", self.lanes)
+        handle = forwarder(self.gateway, "/v1/chat/completions", self.lanes)
         alive = lambda: True  # noqa: E731
         handle(body={"model": "claude/sonnet", "messages": []}, alive=alive)
         self.assertIs(self.pool.still_wanted, alive)
 
     def test_a_processor_name_never_touches_the_card(self):
-        handle = _forwarder(self.gateway, "/v1/embeddings", self.lanes)
+        handle = forwarder(self.gateway, "/v1/embeddings", self.lanes)
         answer = handle(body={"model": "bge-m3", "input": ["x"]})
         self.assertEqual(answer, {"object": "list", "data": []})
         self.assertEqual(self.cpu.asked, [("/v1/embeddings", "bge-m3")])
         self.assertEqual(self.gateway.acquired, [])
 
     def test_a_side_lane_takes_json_only(self):
-        handle = _forwarder(self.gateway, "/v1/embeddings", self.lanes)
+        handle = forwarder(self.gateway, "/v1/embeddings", self.lanes)
         upload = MultipartBody("multipart/form-data; boundary=b",
                                b'--b\r\nContent-Disposition: form-data; name="model"\r\n\r\n'
                                b"bge-m3\r\n--b--\r\n")
@@ -111,21 +112,21 @@ class FrontDoorTests(unittest.TestCase):
             handle(body=upload)
 
     def test_a_local_name_still_goes_to_the_card(self):
-        handle = _forwarder(self.gateway, "/v1/chat/completions", self.lanes)
+        handle = forwarder(self.gateway, "/v1/chat/completions", self.lanes)
         with self.assertRaises(LookupError):
             handle(body={"model": "qwen36-nvfp4", "messages": []})
         self.assertEqual(self.gateway.acquired, ["qwen36-nvfp4"])
 
     def test_catalogue_description_and_stats_include_both_lanes(self):
-        ids = [row["id"] for row in _catalogue(self.gateway, self.lanes)["data"]]
+        ids = [row["id"] for row in model_catalogue(self.gateway, self.lanes)["data"]]
         self.assertEqual(ids, ["claude/sonnet", "bge-m3"])
-        self.assertEqual(_describe(self.gateway, self.lanes, "bge-m3")["id"], "bge-m3")
-        stats = _stats(self.gateway, self.lanes)
+        self.assertEqual(model_description(self.gateway, self.lanes, "bge-m3")["id"], "bge-m3")
+        stats = gateway_stats(self.gateway, self.lanes)
         self.assertEqual(stats["providers"], {"anthropic": {"in_flight": 0}})
         self.assertEqual(stats["cpu_models"], {"bge-m3": {"running": False}})
-        self.assertNotIn("providers", _stats(self.gateway, SideLanes()))
+        self.assertNotIn("providers", gateway_stats(self.gateway, SideLanes()))
         with self.assertRaises(KeyError):
-            _describe(self.gateway, self.lanes, "nothing")
+            model_description(self.gateway, self.lanes, "nothing")
 
     def test_a_subscription_model_is_described_by_its_two_segment_name(self):
         from ai_lab.api.router import Router

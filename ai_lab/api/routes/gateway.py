@@ -86,25 +86,25 @@ def register(router, operations, gateway: Gateway, lanes: SideLanes = NO_LANES,
     `access` (`clients.access.Access`) counts a capped client's text calls
     against its caps before they take a card place; without it nothing is counted.
     """
-    router.add("GET", "/v1/models", lambda **_: _catalogue(gateway, lanes))
+    router.add("GET", "/v1/models", lambda **_: model_catalogue(gateway, lanes))
     router.add("GET", "/v1/models/{model}",
-               lambda model, **_: _describe(gateway, lanes, model))
+               lambda model, **_: model_description(gateway, lanes, model))
     # A subscription model's name has a slash (`claude/sonnet`, `codex/gpt-5.6-terra`);
     # a client sends it as two path segments, so it gets its own route.
     router.add("GET", "/v1/models/{vendor}/{model}",
-               lambda vendor, model, **_: _describe(gateway, lanes, f"{vendor}/{model}"))
-    router.add("GET", "/api/gateway", lambda **_: _stats(gateway, lanes))
+               lambda vendor, model, **_: model_description(gateway, lanes, f"{vendor}/{model}"))
+    router.add("GET", "/api/gateway", lambda **_: gateway_stats(gateway, lanes))
 
     def settings(body=None, **_):
         """Change the front door's own limits, and use them at once."""
         saved = operations.update_gateway(body or {})
         gateway.apply_settings(saved)
-        return _stats(gateway, lanes)
+        return gateway_stats(gateway, lanes)
 
     router.add("PATCH", "/api/gateway", settings)
     windows = WindowCalls()
     for path in FORWARDED:
-        router.add("POST", path, _forwarder(gateway, path, lanes, windows, access))
+        router.add("POST", path, forwarder(gateway, path, lanes, windows, access))
     register_files(router, GenerationFiles(gateway, operations, windows), windows)
     if lanes.cpu is not None:
         cpu = lanes.cpu
@@ -114,7 +114,7 @@ def register(router, operations, gateway: Gateway, lanes: SideLanes = NO_LANES,
                    lambda name, **_: cpu.stop(name))
 
 
-def _stats(gateway: Gateway, lanes: SideLanes) -> dict:
+def gateway_stats(gateway: Gateway, lanes: SideLanes) -> dict:
     """The card's queue, each subscription vendor's, and each processor model's."""
     stats = gateway.stats()
     if lanes.providers is not None:
@@ -124,20 +124,20 @@ def _stats(gateway: Gateway, lanes: SideLanes) -> dict:
     return stats
 
 
-def _catalogue(gateway: Gateway, lanes: SideLanes) -> dict:
+def model_catalogue(gateway: Gateway, lanes: SideLanes) -> dict:
     """Every configured model, in the shape an OpenAI client expects.
 
     Models that are not loaded are listed too. That is the point: a client is
     supposed to be able to ask for one of them. Subscription and processor
     models follow the card's.
     """
-    rows = [_one_model(row) for row in gateway.catalogue()] + lanes.catalogue()
+    rows = [one_model(row) for row in gateway.catalogue()] + lanes.catalogue()
     return {"object": "list", "data": rows}
 
 
-def _describe(gateway: Gateway, lanes: SideLanes, name: str) -> dict:
+def model_description(gateway: Gateway, lanes: SideLanes, name: str) -> dict:
     """One model, on the card, by subscription or on the processor, with its details."""
-    return lanes.describe(name) or _one_model(gateway.describe(name), detailed=True)
+    return lanes.describe(name) or one_model(gateway.describe(name), detailed=True)
 
 
 # Extra details only `GET /v1/models/{model}` carries: too long for a listing.
@@ -145,7 +145,7 @@ def _describe(gateway: Gateway, lanes: SideLanes, name: str) -> dict:
 _DETAIL_FIELDS = ("model_id", "params", "speech_form", "music_form", "live")
 
 
-def _one_model(row: dict, detailed: bool = False) -> dict:
+def one_model(row: dict, detailed: bool = False) -> dict:
     """One model in the OpenAI shape, with this project's details beside it."""
     extra = {"loaded": row["loaded"], "ready": row["ready"],
              "port": row["port"], "shapes": row["shapes"],
@@ -168,7 +168,7 @@ def _one_model(row: dict, detailed: bool = False) -> dict:
 SETTINGS_FIELD = "ai_lab"
 
 
-def _forwarder(gateway: Gateway, path: str, lanes: SideLanes = NO_LANES,
+def forwarder(gateway: Gateway, path: str, lanes: SideLanes = NO_LANES,
                windows: WindowCalls | None = None, access=None):
     """The handler for one forwarded path.
 

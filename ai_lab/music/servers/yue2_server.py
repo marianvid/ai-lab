@@ -150,11 +150,11 @@ def launch_studio(args: argparse.Namespace, ui_url: str) -> None:
          "--host", PAGE_INTERFACES, "--port", str(args.ui_port)],
         cwd=args.webui_root, env=studio_env(args.device))
     stop_on_exit(lambda: terminate(child, STUDIO_STOP_S))
-    wait_until_ready(Readiness(ui_url + "/api/config", STUDIO_START_S, _answers_json),
+    wait_until_ready(Readiness(ui_url + "/api/config", STUDIO_START_S, answers_json),
                      "YuE2 Studio", child)
 
 
-def _answers_json(response) -> bool:
+def answers_json(response) -> bool:
     """Ready once the studio's configuration reads as JSON."""
     json.load(response)
     return True

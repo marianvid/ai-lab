@@ -13,7 +13,7 @@ from ai_lab.gateway.loading import CardLoader
 from ai_lab.gateway.resources import GatewayResources
 from ai_lab.gateway.state import Shape
 from ai_lab.gateway.stats import GatewayCounters
-from ai_lab.wiring import card_free_mb as _card_free_mb
+from ai_lab.wiring import card_free_mb
 from ai_lab.types import AcceleratorSnapshot
 from ai_lab.operations import Operations
 from ai_lab.operations_services import build_services
@@ -108,14 +108,14 @@ class LoadTests(unittest.TestCase):
 
 class CardRoomTests(unittest.TestCase):
     def test_free_memory_only_on_a_card_of_its_own(self):
-        self.assertEqual(_card_free_mb(SimpleNamespace(accelerator=snapshot)), 4000.0)
+        self.assertEqual(card_free_mb(SimpleNamespace(accelerator=snapshot)), 4000.0)
         unified = SimpleNamespace(accelerator=lambda: snapshot(kind="unified"))
-        self.assertIsNone(_card_free_mb(unified))
-        self.assertIsNone(_card_free_mb(SimpleNamespace(accelerator=lambda: snapshot(total=0))))
+        self.assertIsNone(card_free_mb(unified))
+        self.assertIsNone(card_free_mb(SimpleNamespace(accelerator=lambda: snapshot(total=0))))
 
         def broken():
             raise OSError("no driver")
-        self.assertIsNone(_card_free_mb(SimpleNamespace(accelerator=broken)))
+        self.assertIsNone(card_free_mb(SimpleNamespace(accelerator=broken)))
 
     def test_nobody_borrows_the_card_by_default(self):
         nobody = NoNeighbours()

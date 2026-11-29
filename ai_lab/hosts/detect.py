@@ -22,13 +22,13 @@ def current_host(engines: dict | None = None) -> Host:
     if sys.platform == "darwin":
         from .darwin import DARWIN_ENGINES, DarwinHost
 
-        return DarwinHost(_binaries(settings, DARWIN_ENGINES),
+        return DarwinHost(engine_binaries(settings, DARWIN_ENGINES),
                           comfyui_main=(settings.get("comfyui") or {}).get("comfyui"))
     from .linux import LINUX_ENGINES, LinuxHost
 
-    return LinuxHost(_binaries(settings, LINUX_ENGINES))
+    return LinuxHost(engine_binaries(settings, LINUX_ENGINES))
 
 
-def _binaries(settings: dict, engines: tuple[str, ...]) -> dict[str, str | None]:
+def engine_binaries(settings: dict, engines: tuple[str, ...]) -> dict[str, str | None]:
     """Engine id -> the program its section of config.json names, for these engines."""
     return {engine: (settings.get(engine) or {}).get("binary") for engine in engines}

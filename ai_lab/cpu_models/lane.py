@@ -53,7 +53,7 @@ def _no_card() -> float | None:
     return None
 
 
-def _post(port: int, payload: dict, timeout_s: float = EMBEDDINGS_CALL_S) -> dict:
+def post_embeddings(port: int, payload: dict, timeout_s: float = EMBEDDINGS_CALL_S) -> dict:
     """POST to the model's own server and return its JSON answer.
 
     A batch of long texts on a busy processor can take a while: `timeout_s`
@@ -78,7 +78,7 @@ class LaneTools:
     A test swaps in stand-ins.
     """
 
-    poster: Poster = _post
+    poster: Poster = post_embeddings
     server_factory: ServerFactory = _server
     card_free_mb: CardRoom = _no_card
     clock: Callable[[], float] = time.monotonic
@@ -130,7 +130,7 @@ class CpuLane:
         `limits`: the machine's waits for the lane (`limits.embeddings`).
         """
         limits = limits or EmbeddingsLimits()
-        tools = LaneTools(poster=partial(_post, timeout_s=limits.call_s),
+        tools = LaneTools(poster=partial(post_embeddings, timeout_s=limits.call_s),
                           card_free_mb=card_free_mb)
         return cls(CpuModelsConfig.from_mapping(raw, limits), log_dir, tools)
 

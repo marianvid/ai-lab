@@ -193,7 +193,7 @@ class ForwarderTest(unittest.TestCase):
             return ANSWERED
 
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            handle = gateway_routes._forwarder(cast(Any, gateway), CHAT, access=self.access)
+            handle = gateway_routes.forwarder(cast(Any, gateway), CHAT, access=self.access)
             handle(body=call(10), headers=self.headers)
             self.assertEqual(self.held(), 1)
             with self.assertRaises(OverClientCapError):
@@ -204,7 +204,7 @@ class ForwarderTest(unittest.TestCase):
 
     def test_no_place_gives_the_count_back(self):
         with self.assertRaises(RuntimeError):
-            gateway_routes._forwarder(cast(Any, Gateway(fail=True)), CHAT, access=self.access)(
+            gateway_routes.forwarder(cast(Any, Gateway(fail=True)), CHAT, access=self.access)(
                 body=call(10), headers=self.headers)
         self.assertEqual(self.held(), 0)
 
@@ -216,7 +216,7 @@ class ForwarderTest(unittest.TestCase):
 
         with mock.patch.object(gateway_routes, "forward", broken), \
                 self.assertRaises(ConnectionRefusedError):
-            gateway_routes._forwarder(cast(Any, gateway), CHAT, access=self.access)(
+            gateway_routes.forwarder(cast(Any, gateway), CHAT, access=self.access)(
                 body=call(10), headers=self.headers)
         self.assertEqual((self.held(), gateway.leases[0].released), (0, 1))
 
@@ -224,7 +224,7 @@ class ForwarderTest(unittest.TestCase):
         other = {"Authorization": f"Bearer {self.access.register('scheduler-linux')['token']}"}
         gateway = Gateway()
         with mock.patch.object(gateway_routes, "forward", lambda *a, **k: ANSWERED):
-            handle = gateway_routes._forwarder(cast(Any, gateway), CHAT, access=self.access)
+            handle = gateway_routes.forwarder(cast(Any, gateway), CHAT, access=self.access)
             for _ in range(5):
                 handle(body=call(10), headers=other)
         self.assertEqual(len(gateway.leases), 5)

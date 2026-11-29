@@ -10,7 +10,7 @@ from ai_lab.events import EventBus
 from ai_lab.gateway.control import GatewayControl
 from ai_lab.gateway.errors import CardBusyError
 from ai_lab.gateway.state import Shape
-from ai_lab.gateway.stats import GatewayCounters, _runs, _waiting_summary
+from ai_lab.gateway.stats import GatewayCounters
 from ai_lab.types import ChangeEvent
 
 
@@ -72,16 +72,6 @@ class ControlTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
-    def test_the_queue_reads_as_runs_and_per_model_counts(self):
-        waiting = [{"shape": Shape.of("a", {}), "waiting_s": 3.0},
-                   {"shape": Shape.of("a", {}), "waiting_s": 1.0},
-                   {"shape": Shape.of("b", {}), "waiting_s": 2.0},
-                   {"shape": Shape.of("a", {"ctx": 1}), "waiting_s": 0.5}]
-        self.assertEqual([(run["instance_id"], run["requests"]) for run in _runs(waiting)],
-                         [("a", 2), ("b", 1), ("a", 1)])
-        self.assertEqual([(row["instance_id"], row["waiting"]) for row in _waiting_summary(waiting)],
-                         [("a", 3), ("b", 1)])
-
     def test_counters_start_empty(self):
         counters = GatewayCounters()
         self.assertEqual((counters.requests, counters.last_error, counters.history), (0, "", []))

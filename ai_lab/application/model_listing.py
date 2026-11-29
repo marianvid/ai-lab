@@ -38,7 +38,7 @@ class ModelListing:
 
     def _row(self, item, config: Config) -> dict:
         row = model_row(item)
-        row.update(_note(config.model_notes.get(item.id, config.model_notes.get(item.name, {}))))
+        row.update(note_fields(config.model_notes.get(item.id, config.model_notes.get(item.name, {}))))
         try:
             row["storage_tier"] = config.repository(item.id.split("/", 1)[0]).root_id
         except KeyError:
@@ -59,7 +59,7 @@ def model_row(model) -> dict:
             "capabilities": sorted(model.capabilities)}
 
 
-def _note(note) -> dict:
+def note_fields(note) -> dict:
     """A note from the configuration as `summary` and `description`.
 
     A note is either one sentence, used for both, or a short and a long form.

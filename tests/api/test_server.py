@@ -446,7 +446,7 @@ class SettingsFieldTests(unittest.TestCase):
             self.released += 1
 
     def test_the_field_is_read_and_removed(self):
-        from ai_lab.api.routes.gateway import SETTINGS_FIELD, _forwarder
+        from ai_lab.api.routes.gateway import SETTINGS_FIELD, forwarder
         gateway = self.Gateway()
         forwarded: dict = {}
 
@@ -456,7 +456,7 @@ class SettingsFieldTests(unittest.TestCase):
             return ANSWERED
 
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            handle = _forwarder(cast(Any, gateway), "/v1/chat/completions")
+            handle = forwarder(cast(Any, gateway), "/v1/chat/completions")
             handle(body={"model": "qwen", "messages": [], "temperature": 0.5,
                          SETTINGS_FIELD: {"context_size": 65536}})
 
@@ -469,7 +469,7 @@ class SettingsFieldTests(unittest.TestCase):
         self.assertEqual(forwarded["model"], "qwen-real")
 
     def test_a_call_whose_model_is_taken_off_ends_with_model_replaced(self):
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
         gateway = self.Gateway()
         seen: dict = {}
 
@@ -478,7 +478,7 @@ class SettingsFieldTests(unittest.TestCase):
             return ANSWERED
 
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            _forwarder(cast(Any, gateway), "/v1/chat/completions")(
+            forwarder(cast(Any, gateway), "/v1/chat/completions")(
                 body={"model": "qwen", "messages": []})
         self.assertIsNone(seen["cut"]())
         gateway.replacements.switched("coder", ["qwen"])
@@ -489,7 +489,7 @@ class SettingsFieldTests(unittest.TestCase):
                                                      "model": "qwen", "replaced_by": "coder"})
 
     def test_off_comes_before_the_replacement(self):
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
         gateway = self.Gateway()
         seen: dict = {}
 
@@ -499,7 +499,7 @@ class SettingsFieldTests(unittest.TestCase):
 
         off = AiLabOffError("switched Off")
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            _forwarder(cast(Any, gateway), "/v1/chat/completions")(
+            forwarder(cast(Any, gateway), "/v1/chat/completions")(
                 body={"model": "qwen", "messages": []}, cut=lambda: off)
         gateway.replacements.switched("coder", ["qwen"])
         self.assertIs(seen["cut"](), off)
@@ -507,7 +507,7 @@ class SettingsFieldTests(unittest.TestCase):
     def test_fields_the_engine_refuses_are_left_out(self):
         # Mistral's tokenizer answers 400 to chat_template_kwargs; callers send
         # it to every model to switch thinking off.
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
         gateway = self.Gateway(drop=frozenset({"chat_template_kwargs"}))
         forwarded: dict = {}
 
@@ -517,7 +517,7 @@ class SettingsFieldTests(unittest.TestCase):
             return ANSWERED
 
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            handle = _forwarder(cast(Any, gateway), "/v1/chat/completions")
+            handle = forwarder(cast(Any, gateway), "/v1/chat/completions")
             handle(body={"model": "qwen", "messages": [],
                          "chat_template_kwargs": {"enable_thinking": False},
                          "response_format": {"type": "json_object"}})
@@ -528,7 +528,7 @@ class SettingsFieldTests(unittest.TestCase):
 
     def test_a_text_request_without_a_limit_gets_the_default_cap(self):
         from ai_lab.api.answer_cap import HEADER
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
         gateway = self.Gateway()
         gateway.patience = Patience(default_max_tokens=4096)
         forwarded: dict = {}
@@ -541,7 +541,7 @@ class SettingsFieldTests(unittest.TestCase):
             return True
 
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            handle = _forwarder(cast(Any, gateway), "/v1/chat/completions")
+            handle = forwarder(cast(Any, gateway), "/v1/chat/completions")
             answer = handle(body={"model": "qwen", "messages": []}, alive=here)
         self.assertEqual(forwarded["payload"]["max_tokens"], 4096)
         self.assertEqual(answer.headers[HEADER], "4096")
@@ -551,7 +551,7 @@ class SettingsFieldTests(unittest.TestCase):
                           "an engine without counters keeps the plain waits")
 
     def test_an_engine_with_counters_is_judged_by_them(self):
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
 
         class Progress:
             def idle_for(self):
@@ -569,14 +569,14 @@ class SettingsFieldTests(unittest.TestCase):
             return ANSWERED
 
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            _forwarder(cast(Any, gateway), "/v1/chat/completions")(
+            forwarder(cast(Any, gateway), "/v1/chat/completions")(
                 body={"model": "qwen", "messages": []})
         watch = watches[0]
         self.assertEqual(watch.idle_for(), 3.0)
         self.assertEqual((watch.stall_s, watch.safety_s), (75.0, 900.0))
 
     def test_counting_tokens_takes_no_place(self):
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
         gateway = self.Gateway()
         cast(Any, gateway).where_loaded = lambda wanted, shape: (8141, "qwen-real")
         sent: dict = {}
@@ -586,7 +586,7 @@ class SettingsFieldTests(unittest.TestCase):
             return ANSWERED
 
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            _forwarder(cast(Any, gateway), "/tokenize")(
+            forwarder(cast(Any, gateway), "/tokenize")(
                 body={"model": "qwen", "prompt": "hello", "ai_lab": {"context_size": 1}})
         self.assertEqual(gateway.asked, [], "a count must never take a place on the card")
         self.assertEqual(sent["url"], "http://127.0.0.1:8141/tokenize")
@@ -665,8 +665,8 @@ class SettingsFieldTests(unittest.TestCase):
         self.assertEqual(closed, [True])
 
     def test_a_field_that_is_not_an_object_is_refused(self):
-        from ai_lab.api.routes.gateway import SETTINGS_FIELD, _forwarder
-        handle = _forwarder(cast(Any, self.Gateway()), "/v1/chat/completions")
+        from ai_lab.api.routes.gateway import SETTINGS_FIELD, forwarder
+        handle = forwarder(cast(Any, self.Gateway()), "/v1/chat/completions")
         with self.assertRaises(ValueError) as caught:
             handle(body={"model": "qwen", "messages": [],
                          SETTINGS_FIELD: "context_size=65536"})
@@ -674,7 +674,7 @@ class SettingsFieldTests(unittest.TestCase):
 
     def test_audio_multipart_is_forwarded_without_becoming_a_json_body(self):
         from ai_lab.multipart import MultipartBody
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
         boundary = "----ai-lab-route-test"
         data = (
             f"--{boundary}\r\n"
@@ -693,7 +693,7 @@ class SettingsFieldTests(unittest.TestCase):
             return ANSWERED
 
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            _forwarder(cast(Any, self.Gateway()), "/v1/audio/transcriptions")(body=body)
+            forwarder(cast(Any, self.Gateway()), "/v1/audio/transcriptions")(body=body)
 
         sent = MultipartBody(body.content_type, forwarded["payload"])
         self.assertEqual(sent.field("model"), "qwen-real")
@@ -716,7 +716,7 @@ class SettingsFieldTests(unittest.TestCase):
     def test_an_ocr_upload_within_the_limits_is_forwarded(self):
         import struct
 
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
         png = (b"\x89PNG\r\n\x1a\n"
               + struct.pack(">I", 13) + b"IHDR"
               + struct.pack(">II", 10, 10) + bytes(5)
@@ -731,23 +731,23 @@ class SettingsFieldTests(unittest.TestCase):
             return ANSWERED
 
         with mock.patch.object(gateway_routes, "forward", fake_forward):
-            _forwarder(cast(Any, gateway), "/v1/images/ocr")(body=self._ocr_upload(png))
+            forwarder(cast(Any, gateway), "/v1/images/ocr")(body=self._ocr_upload(png))
         self.assertEqual(gateway.asked[0][0], "ocr")
 
     def test_an_oversized_ocr_upload_is_rejected_before_forwarding(self):
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
         gateway = self.Gateway()
         gateway.max_upload_bytes = 4     # smaller than any real image
         with self.assertRaises(ValueError) as caught:
-            _forwarder(cast(Any, gateway), "/v1/images/ocr")(body=self._ocr_upload(b"\x89PNGfiller"))
+            forwarder(cast(Any, gateway), "/v1/images/ocr")(body=self._ocr_upload(b"\x89PNGfiller"))
         self.assertIn("byte", str(caught.exception))
         self.assertEqual(gateway.asked, [], "a rejected upload must never reach acquire()")
 
     def test_a_renamed_non_image_upload_is_rejected(self):
-        from ai_lab.api.routes.gateway import _forwarder
+        from ai_lab.api.routes.gateway import forwarder
         gateway = self.Gateway()
         with self.assertRaises(ValueError):
-            _forwarder(cast(Any, gateway), "/v1/images/ocr")(
+            forwarder(cast(Any, gateway), "/v1/images/ocr")(
                 body=self._ocr_upload(b"not an image at all, just text"))
         self.assertEqual(gateway.asked, [])
 

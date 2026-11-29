@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 from ai_lab.application import paths
-from ai_lab.application.model_listing import ModelListing, _note
+from ai_lab.application.model_listing import ModelListing, note_fields
 from ai_lab.application.settings_changes import SettingsChanges
 from ai_lab.config.store import ConfigStore
 from tests.support import temporary
@@ -102,10 +102,10 @@ class SettingsChangesTests(unittest.TestCase):
 
 class ModelListingTests(unittest.TestCase):
     def test_a_note_may_be_one_sentence_or_a_short_and_a_long_form(self):
-        self.assertEqual(_note("Fast."), {"summary": "Fast.", "description": "Fast."})
-        self.assertEqual(_note({"short": "Fast", "detail": "Fast and small"}),
+        self.assertEqual(note_fields("Fast."), {"summary": "Fast.", "description": "Fast."})
+        self.assertEqual(note_fields({"short": "Fast", "detail": "Fast and small"}),
                          {"summary": "Fast", "description": "Fast and small"})
-        self.assertEqual(_note(None), {})
+        self.assertEqual(note_fields(None), {})
 
     def test_an_engine_sees_only_what_it_reads(self):
         model = SimpleNamespace(format="gguf", task="text")
