@@ -33,7 +33,7 @@ MODEL_API = {
 
 class RouteClassesTests(unittest.TestCase):
     def test_a_full_router_opens_to_a_token_exactly_the_model_api(self):
-        parts = RouteParts(gateway=mock.MagicMock(), access=mock.MagicMock(),
+        parts = RouteParts(gateway=mock.MagicMock(), access=mock.MagicMock(), todo=mock.MagicMock(),
                            journal=mock.MagicMock(), lanes=mock.MagicMock(),
                            images=mock.MagicMock(), gpu_health=mock.MagicMock())
         routes = set(build_router(mock.MagicMock(), parts).patterns())

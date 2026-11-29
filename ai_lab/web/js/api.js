@@ -122,6 +122,8 @@ export const api = {
   updateInstallComponent: (engine, name) => request(
     'POST', `/api/installs/${encodeURIComponent(engine)}/components/${encodeURIComponent(name)}/update`),
   storage: () => request('GET', '/api/storage'),
+  // The owner's TODO list, this machine's view (ai_lab/config/todo.py).
+  todo: () => request('GET', '/api/todo'),
   clearStorage: (id) =>
     request('DELETE', `/api/storage/${encodeURIComponent(id)}`),
   // Only what this machine can run is listed, and there is no way to ask for

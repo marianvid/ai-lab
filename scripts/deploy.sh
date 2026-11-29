@@ -133,6 +133,19 @@ remote "sh -lc '\
 remote "sh -lc 'install -o ai-lab-manager -g ai-lab-manager -m 0644 \
   ${runtime_dir}/image_workflows/*.json /etc/ai-lab/image-workflows/'"
 
+# The owner's TODO list (ai_lab/config/todo.py) is private: it comes from opts/, the
+# same file the Mac reads beside its configuration, and replaces the one there
+# before. Without opts there is no list to send, and the page says so.
+if [ -f "${project_dir}/opts/todo.json" ]; then
+  if [ "${AI_LAB_DRY_RUN:-0}" = 1 ]; then
+    echo "  would send opts/todo.json to /etc/ai-lab/todo.json"
+  else
+    remote "sh -c 'cat > /etc/ai-lab/todo.json.new && \
+      install -o ai-lab-manager -g ai-lab-manager -m 0644 /etc/ai-lab/todo.json.new /etc/ai-lab/todo.json && \
+      rm -f /etc/ai-lab/todo.json.new'" < "${project_dir}/opts/todo.json"
+  fi
+fi
+
 # ComfyUI uses a versioned checkout and environment. The installer exits
 # immediately when a managed release already exists; on the first deployment
 # after this feature it creates and verifies one before configuration starts

@@ -71,6 +71,7 @@ def concrete(path: str) -> str:
 class LabRoutesTests(unittest.TestCase):
     def routes(self) -> set[tuple[str, str]]:
         parts = RouteParts(gateway=mock.MagicMock(), access=mock.MagicMock(), journal=mock.MagicMock(),
+                           todo=mock.MagicMock(),
                            lanes=mock.MagicMock(), images=mock.MagicMock(), gpu_health=mock.MagicMock())
         return set(build_router(mock.MagicMock(), parts).patterns())
 

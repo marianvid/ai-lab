@@ -19,6 +19,7 @@ import { render as renderLanes,
 import { render as renderStorage } from './views/storage.js';
 import { render as renderGpuHealth,
          stopRefreshing as stopGpuHealthRefreshing } from './views/gpu_health.js';
+import { render as renderTodo } from './views/todo.js';
 import { render as renderAccess, TOKEN_DOES_NOT_HOLD,
          stopRefreshing as stopAccessRefreshing } from './views/access.js';
 
@@ -59,6 +60,8 @@ const VIEWS = [
     topics: ['storage', 'engines'] },
   { id: 'settings', label: 'Settings', render: renderSettings,
     topics: ['engines', 'models'] },
+  // The owner's TODO list: read-only, from the private opts (ai_lab/config/todo.py).
+  { id: 'todo', label: 'TODO', render: renderTodo, topics: [] },
 ];
 
 const view = document.getElementById('view');

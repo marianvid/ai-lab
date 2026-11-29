@@ -12,6 +12,7 @@ from .api.routes import RouteParts
 from .api.server import build_router, serve
 from .clients.access import Access
 from .config.policy import ClientCapLimits
+from .config.todo import FILE_NAME as TODO_FILE, TodoList
 from .gpu_health.service import GpuHealth
 from .runtime.journal import OperationJournal, PhaseFollower
 from .lanes import SideLanes
@@ -58,7 +59,8 @@ def main() -> None:
 
     print(f"AI-Lab listening on http://{host}:{port}", flush=True)
     try:
-        parts = _parts(manager, health, access, journal)
+        parts = _parts(manager, health, access, journal,
+                       TodoList(arguments.config.parent / TODO_FILE))
         serve(build_router(operations, parts), manager.bus, (host, port), access)
     finally:
         health.stop()
@@ -91,10 +93,10 @@ def _access(state_dir: Path, gateway, journal: OperationJournal,
     return access
 
 
-def _parts(manager, health, access, journal) -> RouteParts:
+def _parts(manager, health, access, journal, todo) -> RouteParts:
     """What the routes are bound to besides the operations."""
     return RouteParts(gateway=manager.gateway, lanes=manager.lanes, images=manager.images,
-                      gpu_health=health, access=access, journal=journal)
+                      gpu_health=health, access=access, journal=journal, todo=todo)
 
 
 def _restore_last_model(operations) -> None:

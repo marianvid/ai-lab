@@ -219,3 +219,9 @@ svg.capability {
   text-decoration: underline dotted var(--border);
   text-underline-offset: 3px;
 }
+
+/* The TODO page (views/todo.js). */
+.todo-item { padding: 0.45rem 0; border-bottom: 1px solid var(--border); }
+.todo-item:last-child { border-bottom: none; }
+.todo-item > div { margin-top: 0.15rem; }
+details.other-machine > summary { cursor: pointer; margin: 0.8rem 0; }

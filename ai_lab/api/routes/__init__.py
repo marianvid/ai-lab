@@ -25,6 +25,7 @@ from . import images
 from . import runtime
 from . import settings
 from . import storage
+from . import todo
 
 MODULES = (settings, storage, catalog, downloads, huggingface)
 NO_LANES = gateway.NO_LANES
@@ -37,7 +38,7 @@ class RouteParts:
     `gateway` decides which entry serves a model name; `lanes` are the lanes
     beside the card; `images` answers the named image profiles; `gpu_health` is the card's health monitor (or
     the reason there is none); `access` is who may call (tokens, login,
-    Security, On/Off); `journal` is the operation log. A router built for a test leaves out what it does not need, and
+    Security, On/Off); `journal` is the operation log; `todo` the owner's TODO list. A router built for a test leaves out what it does not need, and
     those routes are simply not there.
     """
 
@@ -47,6 +48,7 @@ class RouteParts:
     lanes: Any = NO_LANES
     images: Any = None
     gpu_health: Any = None
+    todo: Any = None
 
 
 def register_all(router, operations, parts: RouteParts | None = None) -> None:
@@ -63,3 +65,5 @@ def register_all(router, operations, parts: RouteParts | None = None) -> None:
         gpu_health.register(router, parts.gpu_health)
     if parts.access is not None:
         clients.register(router, parts.access, parts.journal)
+    if parts.todo is not None:
+        todo.register(router, parts.todo)
