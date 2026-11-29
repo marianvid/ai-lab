@@ -49,8 +49,14 @@ def _clients(router, access) -> None:
         return {"received_at": access.heartbeat(headers), "on": access.power.on}
 
     router.add("GET", "/api/clients", lambda **_: access.clients())
-    router.add("POST", "/api/clients",
-               lambda body, **_: access.register(str(body.get("name", ""))))
+    def register(body, **_):
+        """A new client; `lab: true` gives it the routes approved for experiments."""
+        lab = body.get("lab", False)
+        if not isinstance(lab, bool):
+            raise ValueError("lab must be true or false")
+        return access.register(str(body.get("name", "")), lab=lab)
+
+    router.add("POST", "/api/clients", register)
     router.add("POST", "/api/clients/heartbeat", heartbeat)
     router.add("DELETE", "/api/clients/{name}",
                lambda name, **_: access.remove(name))

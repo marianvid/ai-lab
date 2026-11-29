@@ -149,7 +149,7 @@ export const api = {
   editImage: (payload) => requestForm('POST', '/v1/images/edits', payload),
   // Who may call (docs/access.md): the clients, On/Off, the log, login, Security.
   clients: () => request('GET', '/api/clients'),
-  registerClient: (name) => request('POST', '/api/clients', { name }),
+  registerClient: (name, lab = false) => request('POST', '/api/clients', { name, lab }),
   removeClient: (name) => request('DELETE', `/api/clients/${encodeURIComponent(name)}`),
   // One model's details, with the running engine's own report (`live`: the
   // context pool's size for vLLM).

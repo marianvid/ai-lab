@@ -11,6 +11,7 @@ is logged, or refused. The web interface is let in by its session cookie.
 
 A client's token reaches the model API only (`route_classes`); management is
 for the page, so a token there is refused with 403 `management_needs_login`.
+A lab client's token also reaches the routes approved for experiments.
 So is a caller with nothing at all, whatever `require_token` says: with it off
 the anonymous caller reaches the model API (logged), never management.
 """
@@ -26,7 +27,7 @@ from .mailbox import PREFIX as MAILBOX_PREFIX
 from .power import Power, uses_a_model
 from .presence import Presence
 from .registry import ClientRegistry
-from .route_classes import model_api
+from .route_classes import lab_route, model_api
 from .security import SecuritySettings
 from .sessions import SessionBook, session_of
 
@@ -84,16 +85,23 @@ class Door:
         # model, change a setting or register a client.
         if caller.startswith(MAILBOX_PREFIX) and route_key(path) != MAILBOX_ROUTE:
             raise AccessDeniedError("A mailbox token opens the mailbox only")
-        if caller != WEB and not model_api(method, path):
-            who = "a caller without a token or a page session" if caller == ANONYMOUS \
-                else "a client's token"
-            raise ManagementNeedsLoginError(
-                f"{method.upper()} {path} is for AI-Lab's page, not for {who}: "
-                "use it from the page (logged in, when login is on)")
+        self._refuse_management(caller, method, path)
         if self.power is not None and not self.power.on and uses_a_model(method, path):
             raise AiLabOffError("AI-Lab is switched Off: it serves no model until it is "
                                 "switched On", since=self.power.view()["since"])
         return caller
+
+    def _refuse_management(self, caller: str, method: str, path: str) -> None:
+        """Management is the page's; a lab client also reaches the routes approved for experiments."""
+        if caller == WEB or model_api(method, path):
+            return
+        if caller != ANONYMOUS and lab_route(method, path) and self.registry.is_lab(caller):
+            return
+        who = "a caller without a token or a page session" if caller == ANONYMOUS \
+            else "a client's token"
+        raise ManagementNeedsLoginError(
+            f"{method.upper()} {path} is for AI-Lab's page, not for {who}: "
+            "use it from the page (logged in, when login is on)")
 
     def _who(self, path: str, headers, peer: str) -> str:
         token = bearer(headers)

@@ -56,6 +56,15 @@ class ClientRoutesTest(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, json.loads(error.read()), error.headers
 
+    def test_the_page_registers_a_lab_client_and_lab_must_be_true_or_false(self):
+        status, created, _ = self.call("POST", "/api/clients", {"name": "lab-one", "lab": True})
+        self.assertEqual((status, created["lab"]), (200, True))
+        self.assertTrue(self.access.registry.is_lab("lab-one"))
+        status, body, _ = self.call("POST", "/api/clients", {"name": "lab-two", "lab": "yes"})
+        self.assertEqual(status, 400)
+        self.assertIn("lab must be true or false", json.dumps(body))
+        self.assertNotIn("lab-two", {row["name"] for row in self.access.registry.names()})
+
     def test_health_is_open_and_says_on_or_off(self):
         require_token(self.access)
         self.access.power.switch(False)

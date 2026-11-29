@@ -14,6 +14,19 @@ The approved list of 2026-10-25 (`claude/requests/2026-10-25-simplify-ai-lab/lis
 - **A token reaches the model API only** (`clients/route_classes.py`): everything under `/v1/`, `POST /tokenize`, the caller's own `POST /api/clients/heartbeat` and `/api/mailbox`, and `GET /api/gateway`. Everything else is management (Security, clients and their tokens, settings, entries and their loads, engines, downloads, the library, storage, On/Off, the journal, the card's health): it is for the page, its session with login off, a logged-in one with login on. A token there gets `403 management_needs_login` (radio-lab, 2026-11-27), and so does a caller with neither a token nor a page session, whatever `require_token` says: with it off, such a caller reaches the model API only (logged). `tests/clients/test_four_combinations.py` holds every caller on both kinds of route for the four combinations of the two switches. `tests/clients/test_route_classes.py` fails when a new route opens to a token without being listed.
 - **The token requirement holds only with login on.** With `require_token` on and login off, `GET /` hands any visitor a session cookie that is admitted as `web`. Saving that combination is refused, with the reason. A machine already in it is not changed: it works as before, every page shows a warning until login is on, and the journal names, once per route and address, each call let in by a page session without a token (those are the callers login would stop).
 
+### Lab clients (the owner, 2026-11-29)
+
+A client registered as **lab** (Access → Register with "Lab" ticked, or `python -m ai_lab.clients.add --lab` on the machine itself) also reaches what the owner approved for experiments on the card, so they can run while he is away from the page:
+- the entries: create, change, load, unload, apply; the processor lane's start and stop;
+- the engines: look for an update, fetch and build it, install, activate (code AI-Lab already trusts: the configured checkout, the named package);
+- model downloads (Hugging Face search and sets included) and moves between the disks;
+- the Settings page's values (`PATCH /api/setting-fields`, `/api/gateway`, `/api/memory`, the model roots and repositories);
+- the reads those need (the lists, the logs, the journal, the card's health, storage, On/Off's state).
+
+Never: Security and the password, logging out, the clients and their tokens, any delete (entries, models, storage, old builds or installs), the On/Off switch, the card health's baseline reset and test alarm, and an engine's binary (`PATCH /api/engines/{engine}/binary` names any program on the machine for the next load to run). The list is `route_classes.LAB_ROUTES`; `tests/clients/test_lab_clients.py` fails when a route opens to a lab token without being listed, and holds the "never" list. The token does not expire: removing the client on the Access page stops it at once.
+
+`ai_lab.clients.add` writes the token to a new owner-only file and never to the screen; the running manager sees the client at once (the registry reads its file again when it changes), and the file keeps its owner when the command runs as root.
+
 ## Refusals (A7)
 
 OpenAI-shaped on `/v1/...`, a sentence elsewhere; the code is in both:

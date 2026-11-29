@@ -3,6 +3,11 @@
 A token is shown once, when its client is registered, and never again: the
 file keeps only its SHA-256 digest. A digest without a salt is enough here,
 because a token is 32 random bytes, not a word a person chose.
+
+A client registered as `lab` also reaches what the owner approved for
+experiments (`route_classes.LAB_ROUTES`). The file is read again whenever it
+changes on disk, so a client added on the machine itself (`clients.add`)
+works at once, and the manager's next write keeps it.
 """
 
 from __future__ import annotations
@@ -62,39 +67,74 @@ class ClientRegistry:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self._lock = threading.Lock()
+        self._stamp = self._file_stamp()
         self._clients: dict[str, dict] = self._read()
 
     def _read(self) -> dict[str, dict]:
         return dict(read_private(self.path, {}).get("clients", {}))
 
-    def register(self, name: str) -> str:
-        """A new token for `name`, replacing any earlier one. Returned only here."""
+    def _file_stamp(self) -> tuple[int, int] | None:
+        try:
+            status = self.path.stat()
+        except OSError:
+            return None
+        return status.st_mtime_ns, status.st_size
+
+    def _fresh(self) -> None:
+        """Read the file again if it changed on disk; under the lock."""
+        stamp = self._file_stamp()
+        if stamp != self._stamp:
+            self._clients, self._stamp = self._read(), stamp
+
+    def _write(self) -> None:
+        write_private(self.path, {"clients": self._clients})
+        self._stamp = self._file_stamp()
+
+    def register(self, name: str, lab: bool = False) -> str:
+        """A new token for `name`, replacing any earlier one. Returned only here.
+
+        `lab`: the client also reaches what the owner approved for experiments.
+        """
         if not NAME.match(name or ""):
             raise ValueError("A client name is lower-case letters, digits, '.', '_' or '-'")
         token = secrets.token_urlsafe(TOKEN_BYTES)
+        row: dict = {"digest": digest(token), "registered_at": time.time()}
+        if lab:
+            row["lab"] = True
         with self._lock:
-            self._clients[name] = {"digest": digest(token), "registered_at": time.time()}
-            write_private(self.path, {"clients": self._clients})
+            self._fresh()
+            self._clients[name] = row
+            self._write()
         return token
+
+    def is_lab(self, name: str) -> bool:
+        """Whether this registered client is a lab client."""
+        with self._lock:
+            self._fresh()
+            return bool(self._clients.get(name, {}).get("lab"))
 
     def remove(self, name: str) -> None:
         """Forget a client; its token stops working at once."""
         with self._lock:
+            self._fresh()
             if name not in self._clients:
                 raise KeyError(f"Unknown client: {name}")
             del self._clients[name]
-            write_private(self.path, {"clients": self._clients})
+            self._write()
 
     def names(self) -> list[dict]:
-        """Every client, with when it was registered (never its token)."""
+        """Every client, with when it was registered and whether it is a lab one (never its token)."""
         with self._lock:
-            return [{"name": name, "registered_at": row["registered_at"]}
+            self._fresh()
+            return [{"name": name, "registered_at": row["registered_at"],
+                     "lab": bool(row.get("lab"))}
                     for name, row in sorted(self._clients.items())]
 
     def identify(self, token: str) -> str | None:
         """The client this token belongs to, or None."""
         wanted = digest(token)
         with self._lock:
+            self._fresh()
             for name, row in self._clients.items():
                 if hmac.compare_digest(row["digest"], wanted):
                     return name

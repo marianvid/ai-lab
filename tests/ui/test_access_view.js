@@ -47,6 +47,39 @@ describe('the Access page', () => {
     assert.match(text, /Set password/);
   });
 
+  it('registers a lab client, and marks the lab clients in the list', async () => {
+    const listed = { clients: [{ ...CLIENTS.clients[0] },
+      { name: 'ai-lab-experiments', registered_at: 1, last_call_at: null, heartbeat_at: null,
+        lab: true }] };
+    const { view, calls, document } = await renderPage({ ...BASE, '/api/clients': listed,
+      'POST /api/clients': { name: 'lab-two', token: 'shown-once', lab: true, note: 'Keep it.' } });
+    const rows = [...view.querySelectorAll('tr')].map((row) => row.textContent);
+    assert.match(rows.find((text) => text.includes('ai-lab-experiments')), /lab/);
+    assert.doesNotMatch(rows.find((text) => text.includes('scheduler-linux')), /\blab\b/);
+    view.querySelector('input[type="text"]').value = 'lab-two';
+    view.querySelector('[data-lab]').checked = true;
+    button(view, 'Register').click();
+    await settle();
+    const sent = calls.find((call) => call.method === 'POST' && call.path === '/api/clients');
+    assert.deepEqual(JSON.parse(sent.body), { name: 'lab-two', lab: true });
+    const notice = document.querySelector('dialog.notice');
+    assert.match(notice.textContent, /shown-once/);
+    notice.querySelector('button').click();
+    await settle();
+  });
+
+  it('registers an ordinary client unless Lab is ticked', async () => {
+    const { view, calls, document } = await renderPage({ ...BASE,
+      'POST /api/clients': { name: 'plain', token: 't', lab: false, note: 'Keep it.' } });
+    view.querySelector('input[type="text"]').value = 'plain';
+    button(view, 'Register').click();
+    await settle();
+    const sent = calls.find((call) => call.method === 'POST' && call.path === '/api/clients');
+    assert.deepEqual(JSON.parse(sent.body), { name: 'plain', lab: false });
+    document.querySelector('dialog.notice button').click();
+    await settle();
+  });
+
   it('switches AI-Lab Off', async () => {
     const { view, calls } = await renderPage({ ...BASE, 'POST /api/power': { on: false } });
     button(view, 'Switch Off').click();

@@ -85,9 +85,17 @@ function inFlight(client) {
   return `${held.calls} calls, ${held.tokens.toLocaleString()} tokens`;
 }
 
+// A lab client also reaches what the owner approved for experiments on the card
+// (clients/route_classes.py, LAB_ROUTES): entries, engines, downloads, moves,
+// settings. Never Security, the clients, a delete or the switch.
+const LAB_HELP = 'Lab: may also create, change, load and apply entries, build and install '
+  + 'engines, download and move models, and change settings. Never Security, the clients, '
+  + 'a delete or On/Off.';
+
 function clientRow(client, refresh) {
   return element('tr', {}, [
-    element('td', { text: client.name }),
+    element('td', {}, [client.name, ...(client.lab
+      ? [' ', element('span', { class: 'pill on', text: 'lab', title: LAB_HELP })] : [])]),
     element('td', { text: when(client.last_call_at) }),
     element('td', { text: when(client.heartbeat_at) }),
     capsCell(client, refresh),
@@ -101,15 +109,17 @@ function clientRow(client, refresh) {
 
 function registerForm(refresh) {
   const name = element('input', { type: 'text', placeholder: 'scheduler-linux' });
+  const lab = element('input', { type: 'checkbox', 'data-lab': '' });
+  const labLabel = element('label', { title: LAB_HELP }, [lab, ' Lab']);
   const add = element('button', {
     class: 'action', text: 'Register',
     onclick: () => act('Could not register the client', async () => {
-      const created = await api.registerClient(name.value.trim());
+      const created = await api.registerClient(name.value.trim(), lab.checked);
       await showNotice({ title: `Token for ${created.name}`,
                          body: `${created.token}\n\n${created.note}` });
     }, refresh),
   });
-  return element('div', { class: 'row' }, [name, add]);
+  return element('div', { class: 'row' }, [name, labLabel, add]);
 }
 
 function clientsSection(clients, refresh) {

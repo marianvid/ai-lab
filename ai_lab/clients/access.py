@@ -74,10 +74,10 @@ class Access:
                              **(caps.view(row["name"]) if caps is not None else {})}
                             for row in rows]}
 
-    def register(self, name: str) -> dict:
-        """A new client and its token, shown this once."""
+    def register(self, name: str, lab: bool = False) -> dict:
+        """A new client and its token, shown this once; `lab` for experiments on the card."""
         check_client_name(name)
-        return {"name": name, "token": self.registry.register(name),
+        return {"name": name, "token": self.registry.register(name, lab=lab), "lab": lab,
                 "note": "Keep this token: AI-Lab shows it only now."}
 
     def remove(self, name: str) -> None:
