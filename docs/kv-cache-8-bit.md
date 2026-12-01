@@ -34,7 +34,7 @@ With the KV cache at 16-bit and 91 % of the GPU's memory given to vLLM, the shar
 
 Store the KV cache at 8-bit (`--kv-cache-dtype fp8`). Half the memory per token, so roughly twice the context, with the same model and the same GPU.
 
-The known cost: rounding every number in the cache to 8 bits can cost some quality. Reports put it under about 1 % on common benchmarks. That had to be measured on my own work, not assumed.
+The known cost: rounding every number in the cache to 8 bits can cost some quality. The loss is often reported as small, but that had to be measured on my own work, not assumed.
 
 ## What actually happened
 
@@ -59,11 +59,11 @@ From there, the failure went like this:
 
 As I found out after hitting it, this is a known FlashInfer bug, reported in detail with a standalone reproduction:
 
-- **The report:** [flashinfer-ai/flashinfer#6237](https://github.com/flashinfer-ai/flashinfer/issues/6237), "Regression of #1349: bounded lru_cache on cuDNN GEMM graph builders frees plans still used by captured CUDA graphs → segfault in cuGraphLaunch", by GitHub user `yuy-blip`. Their setup was very close to mine: vLLM 0.26.0, an RTX PRO 6000 Blackwell (the same SM120 architecture), an NVFP4 Qwen3.6 model, FP8 linear layers through FlashInfer's cuDNN GEMM, and CUDA graphs. Their engine hung or crashed every 7–9 days.
-- **The workaround they gave:** `--linear-backend cutlass` in vLLM. In their test it had **0 failures in 30 hours**, while shrinking the cache to 16 entries made the crash appear within 75–110 seconds.
-- **The history:** the same crash had been fixed before in [#1349](https://github.com/flashinfer-ai/flashinfer/issues/1349) by making the cache unbounded; [#2688](https://github.com/flashinfer-ai/flashinfer/pull/2688) bounded it again (1,024) and [#2914](https://github.com/flashinfer-ai/flashinfer/pull/2914) raised the bound to 2,048, which brought the crash back.
-- **NVIDIA's side:** the same lifetime problem is described in [NVIDIA/cudnn-frontend#1195](https://github.com/NVIDIA/cudnn-frontend/pull/1195) ("Keep execution plans alive for the CUDA graphs recorded from them"), fixed for cudnn-frontend 1.31.
-- **The FlashInfer fix:** [flashinfer-ai/flashinfer#6239](https://github.com/flashinfer-ai/flashinfer/pull/6239), which keeps every cuDNN plan used during a CUDA graph recording alive. It landed on 2026-10-28 and ships in FlashInfer v0.7.2.post1 and later.
+- **The report:** [flashinfer-ai/flashinfer#6237](https://github.com/flashinfer-ai/flashinfer/issues/6237), "Regression of #1349: bounded lru_cache on cuDNN GEMM graph builders frees plans still used by captured CUDA graphs → segfault in cuGraphLaunch". Its reporter's setup was very close to mine: vLLM 0.26.0, an RTX PRO 6000 Blackwell (the same SM120 architecture), an NVFP4 Qwen3.6 model, FP8 linear layers through FlashInfer's cuDNN GEMM, and CUDA graphs. Their engine hung or crashed every 7–9 days.
+- **The workaround the reporter gave:** `--linear-backend cutlass` in vLLM. In their test it had **0 failures in 30 hours**, while shrinking the cache to 16 entries made the crash appear within 75–110 seconds.
+- **The history, as the report traces it and as the code changes show:** [#1349](https://github.com/flashinfer-ai/flashinfer/pull/1349) (merged 2025-07-29) fixed the same crash by changing the cuDNN GEMM graph builders from `functools.lru_cache(maxsize=128)` to `functools.cache`, which has no size limit. [#2688](https://github.com/flashinfer-ai/flashinfer/pull/2688) (merged 2026-03-18) changed them back to `lru_cache(maxsize=1024)`, and [#2914](https://github.com/flashinfer-ai/flashinfer/pull/2914) (merged 2026-05-01) raised that to `maxsize=2048`. With a limit again, the crash came back.
+- **NVIDIA's side:** the same lifetime problem is fixed on cuDNN's side by [NVIDIA/cudnn-frontend#1195](https://github.com/NVIDIA/cudnn-frontend/pull/1195), "Keep execution plans alive for the CUDA graphs recorded from them" (merged 2026-09-23). The report says it is for cudnn-frontend 1.31, and that FlashInfer does not require that version, so users do not get it automatically.
+- **The FlashInfer fix:** [flashinfer-ai/flashinfer#6239](https://github.com/flashinfer-ai/flashinfer/pull/6239), which keeps every cuDNN plan used during a CUDA graph recording alive. It was merged into FlashInfer's main branch on 2026-10-28 as commit [`8ee173b`](https://github.com/flashinfer-ai/flashinfer/commit/8ee173b45), which every release from [v0.7.3](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.3) on contains. It was also cherry-picked into [v0.7.2.post1](https://github.com/flashinfer-ai/flashinfer/releases/tag/v0.7.2.post1) as commit [`502a656`](https://github.com/flashinfer-ai/flashinfer/commit/502a65682).
 - **Possibly the same failure, reported elsewhere** (not confirmed in the report): [vllm-project/vllm#52225](https://github.com/vllm-project/vllm/issues/52225) and [vllm-project/vllm#54331](https://github.com/vllm-project/vllm/issues/54331).
 
 My setup matched every condition the report names, so I used the reporter's workaround rather than patching FlashInfer.
@@ -162,7 +162,7 @@ Qwen3.8 can guess its next tokens with a small extra layer of its own and confir
 
 ## For practitioners: the exact setup
 
-- vLLM 0.26.1rc1 (dev949), FlashInfer 0.6.17, cuDNN 9.20, cudnn-frontend 1.27. None of these includes the fixes above; FlashInfer v0.7.2.post1 does.
+- vLLM 0.26.1rc1 (dev949), FlashInfer 0.6.17, cuDNN 9.20, cudnn-frontend 1.27. None of these includes the fixes above; FlashInfer v0.7.2.post1 and v0.7.3 or later do.
 - The GPU: RTX PRO 4500 Blackwell (SM120), 32 GB.
 - Qwen3.8-27B NVFP4 flags: `--kv-cache-dtype fp8 --linear-backend cutlass --gpu-memory-utilization 0.91 --max-num-seqs 16 --max-model-len 32768 --enable-prefix-caching --language-model-only`.
 - The CUDA compiler on the path of the vLLM process (`CUDA_HOME`, `PATH`), and `MAX_JOBS=6` for the first compile.
