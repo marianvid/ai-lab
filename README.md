@@ -90,6 +90,7 @@ before it says how it works.
 |---|---|
 | [Gateway behavior](docs/gateway-behavior.md) | What happens when models are switched, how long the gateway waits for an engine, and the timeout settings. |
 | [Source build versions](docs/source-builds.md) | Engines compiled from source (llama.cpp): each version in its own folder, switching back, deleting. |
+| [More context on the same GPU](docs/kv-cache-8-bit.md) | Switching vLLM's KV cache from 16-bit to 8-bit on the Linux card: the FlashInfer/cuDNN bug in the way, the workaround, and the measured context, quality and speed. |
 | [Package-installed versions](docs/package-installs.md) | Engines installed from PyPI (vLLM and others): each version in its own environment, verify, switch, delete. |
 | [Architecture](ARCHITECTURE.md) | The module map: which file does which job and which may import which. |
 | [Model storage](MODEL_STORAGE.md) | How model files are laid out on disk and moved between core and benchmark storage. |
