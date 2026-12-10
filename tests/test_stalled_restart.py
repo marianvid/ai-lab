@@ -89,9 +89,6 @@ class GatewayRestartTests(unittest.TestCase):
         stalled.release()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 def closed_port() -> int:
     """A port nothing listens on: taken from the system, then let go."""
@@ -142,3 +139,7 @@ class EngineGoneTests(unittest.TestCase):
         loads_before = len(operations.loads)
         gateway.acquire("reviewer").release()
         self.assertEqual(len(operations.loads), loads_before + 1, "the retry loads it again")
+
+
+if __name__ == "__main__":
+    unittest.main()

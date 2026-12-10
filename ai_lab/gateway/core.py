@@ -347,7 +347,12 @@ def engine_gone(gateway: Gateway, instance_id: str, words: str) -> EngineGoneErr
     a tidy unload, its queue and place forgotten), so the next request loads it
     again instead of knocking at a closed port. Only the first request to
     notice does that; the error to answer with is returned to every one.
+
+    While a load is under way nothing is taken off: a request still holding a
+    lease on the dead engine can be refused by the new one that is starting on
+    the same port, and must not stop it (review L1, 2026-12-10).
     """
-    if any(row["instance_id"] == instance_id for row in gateway.stats()["loaded"]):
+    state = gateway.stats()
+    if not state["switching"] and any(row["instance_id"] == instance_id for row in state["loaded"]):
         gateway.restart_stalled(instance_id, f"its engine was not listening ({words})")
     return EngineGoneError(instance_id, words)

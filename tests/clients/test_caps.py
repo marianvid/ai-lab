@@ -13,7 +13,7 @@ import ai_lab.api.routes.gateway as gateway_routes
 from ai_lab.api.passthrough import Passthrough
 from ai_lab.api.router import Router
 from ai_lab.api.routes import clients as client_routes
-from ai_lab.api.server import Handler
+from ai_lab.api.server import Handler, status_for
 from ai_lab.clients.access import Access
 from ai_lab.clients.caps import (CallOverClientCapError, ClientCaps,
                                  OverClientCapError, answer_limit, prompt_estimate)
@@ -22,6 +22,7 @@ from ai_lab.clients.sessions import COOKIE
 from ai_lab.config.policy import CHARS_PER_TOKEN
 from ai_lab.events import EventBus
 from ai_lab.gateway.admission.replaced import Replacements
+from ai_lab.gateway.errors import EngineGoneError
 from ai_lab.gateway.limits import Patience
 from tests.support import temporary
 
@@ -214,10 +215,15 @@ class ForwarderTest(unittest.TestCase):
         def broken(*_args, **_kwargs):
             raise ConnectionRefusedError("engine gone")
 
+        # A refused connection is the engine gone: the client is told 503 engine_gone
+        # (`gateway.core.engine_gone`), and both places are still given back.
         with mock.patch.object(gateway_routes, "forward", broken), \
-                self.assertRaises(ConnectionRefusedError):
+                mock.patch.object(gateway_routes, "engine_gone",
+                                  lambda _gateway, model, words: EngineGoneError(model, words)), \
+                self.assertRaises(EngineGoneError) as caught:
             gateway_routes.forwarder(cast(Any, gateway), CHAT, access=self.access)(
                 body=call(10), headers=self.headers)
+        self.assertEqual(int(status_for(caught.exception)), 503)
         self.assertEqual((self.held(), gateway.leases[0].released), (0, 1))
 
     def test_an_uncapped_client_is_never_counted(self):
