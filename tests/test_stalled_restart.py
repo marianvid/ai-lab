@@ -91,3 +91,54 @@ class GatewayRestartTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def closed_port() -> int:
+    """A port nothing listens on: taken from the system, then let go."""
+    import socket
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+class EngineGoneTests(unittest.TestCase):
+    """An engine that ended on its own (qwen36-nvfp4, 2026-12-09: vLLM shut down after
+    a fatal error, systemd said 'Deactivated successfully') used to stay on the book as
+    loaded, and every request was refused at its closed port, 400, until somebody unloaded it."""
+
+    def test_the_ended_engine_comes_off_the_book_once(self):
+        from ai_lab.gateway.core import engine_gone
+        from ai_lab.gateway.errors import EngineGoneError
+
+        operations = two_models(coder=True, reviewer=True)
+        gateway = quick(operations)
+        healthy, gone = gateway.acquire("coder"), gateway.acquire("reviewer")
+        error = engine_gone(gateway, "reviewer", "[Errno 111] Connection refused")
+        self.assertIsInstance(error, EngineGoneError)
+        self.assertEqual(operations.unloads, ["reviewer"])
+        self.assertEqual(in_flight(gateway), {"coder": 1}, "the other model keeps its place")
+        self.assertIn("not listening", gateway.stats()["last_error"])
+        engine_gone(gateway, "reviewer", "[Errno 111] Connection refused")
+        self.assertEqual(operations.unloads, ["reviewer"],
+                         "a second request noticing it changes nothing")
+        gone.release()
+        healthy.release()
+
+    def test_a_refused_connection_is_a_503_and_the_next_request_loads_it_again(self):
+        from ai_lab.api.routes.gateway import _Call, _forward
+        from ai_lab.api.server import status_for
+        from ai_lab.gateway.errors import EngineGoneError
+
+        operations = two_models(reviewer=True)
+        gateway = quick(operations)
+        lease = gateway.acquire("reviewer")
+        lease.port = closed_port()
+        body = {"model": "reviewer", "messages": [{"role": "user", "content": "hi"}]}
+        with self.assertRaises(EngineGoneError) as caught:
+            _forward(gateway, lease, "/v1/chat/completions", body, _Call("reviewer", None))
+        self.assertEqual(int(status_for(caught.exception)), 503)
+        self.assertEqual(caught.exception.detail["ai_lab"]["reason"], "engine_gone")
+        self.assertEqual(in_flight(gateway), {}, "its place was given back and it is off the book")
+        loads_before = len(operations.loads)
+        gateway.acquire("reviewer").release()
+        self.assertEqual(len(operations.loads), loads_before + 1, "the retry loads it again")

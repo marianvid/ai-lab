@@ -36,7 +36,7 @@ from ...engines.base import (
     TRANSCRIPTION_PATHS,
     VAD_PATHS,
 )
-from ...gateway.core import Gateway
+from ...gateway.core import Gateway, engine_gone
 from ...lanes import SideLanes
 from ...network import LOOPBACK
 from ...clients.errors import ModelReplacedError
@@ -366,9 +366,17 @@ def _forward(gateway: Gateway, lease, path: str, payload, call: _Call):
     # A text too long for the model comes back with the limit and its size as
     # numbers next to the engine's sentence (`context_limit`).
     def send(body):
-        """Forward the body to the engine holding the lease."""
-        return forward(f"http://{LOOPBACK}:{lease.port}{path}", body, waits, hooks,
-                       content_type=content_type)
+        """Forward the body to the engine holding the lease.
+
+        An engine that refuses the connection has ended behind the gateway's
+        back: it is taken off the book and the client is told 503, so a retry
+        loads it again (`Gateway.engine_gone`).
+        """
+        try:
+            return forward(f"http://{LOOPBACK}:{lease.port}{path}", body, waits, hooks,
+                           content_type=content_type)
+        except ConnectionRefusedError as error:
+            raise engine_gone(gateway, lease.instance_id, str(error) or "connection refused") from error
     if not isinstance(outgoing, dict) or not lease.text:
         return send(outgoing)
     return send_capped(send, outgoing, path, gateway.patience.default_max_tokens, keeper)

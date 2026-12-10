@@ -17,6 +17,7 @@ from .control import GatewayControl
 from .errors import (
     CardBusyError,
     CouldNotLoadError,
+    EngineGoneError,
     ModelNotLoadedError,
     NotConfiguredError,
     ShapeNotServedError,
@@ -337,3 +338,16 @@ class Gateway:
             holder=self.busy, engine_name_of=self.engine_name_of)).snapshot()
         # The per-task waits too, so the page shows (and changes) each one.
         return {**snapshot, **self.patience.as_dict(), "task_timeouts": dict(self.task_timeouts)}
+
+
+def engine_gone(gateway: Gateway, instance_id: str, words: str) -> EngineGoneError:
+    """The engine of a leased model refused the connection: it ended on its own.
+
+    Taken off the book the way a stalled engine is (`Gateway.restart_stalled`:
+    a tidy unload, its queue and place forgotten), so the next request loads it
+    again instead of knocking at a closed port. Only the first request to
+    notice does that; the error to answer with is returned to every one.
+    """
+    if any(row["instance_id"] == instance_id for row in gateway.stats()["loaded"]):
+        gateway.restart_stalled(instance_id, f"its engine was not listening ({words})")
+    return EngineGoneError(instance_id, words)

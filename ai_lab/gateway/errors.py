@@ -16,6 +16,27 @@ class NotConfiguredError(KeyError):
         return self.args[0] if self.args else ""
 
 
+class EngineGoneError(RuntimeError):
+    """The model was on the card by the gateway's book, but its engine no longer listened.
+
+    An engine can end on its own — vLLM shuts itself down after a fatal error,
+    out of card memory for example, and systemd records a clean exit. Nothing
+    told the gateway, so it kept the model as loaded and every request was
+    refused at the engine's door. The gateway now forgets the model when its
+    engine refuses the connection (`Gateway.engine_gone`), and the request is
+    answered 503: retried, it loads the model again. Seen 2026-12-09 with
+    qwen36-nvfp4.
+    """
+
+    http_status = 503
+    kind = "engine_gone"
+
+    def __init__(self, instance_id: str, words: str) -> None:
+        super().__init__(f"{instance_id}'s engine had stopped ({words}); AI-Lab has taken it "
+                         "off its book, and the next request loads it again")
+        self.detail = {"ai_lab": {"reason": self.kind, "model": instance_id}}
+
+
 class CouldNotLoadError(RuntimeError):
     """The entry exists but the card could not be made ready for it."""
 
