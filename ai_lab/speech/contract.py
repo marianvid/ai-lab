@@ -20,6 +20,14 @@ MAX_TEXT_CHARS = 2000
 MAX_INSTRUCTION_CHARS = 1000
 MAX_LANGUAGE_CHARS = 32
 MAX_SPEAKER_CHARS = 80
+# The sampling knobs a Higgs request may carry (the engine checks their ranges).
+SAMPLING_FIELDS = ("temperature", "top_p", "top_k", "max_new_tokens")
+# Higgs' sampling defaults, and the model's own ceiling on audio frames.
+TEMPERATURE, TOP_P, TOP_K = 1.0, 0.95, 50
+MAX_FRAMES = 2048  # the model's own ceiling on audio frames for one answer
+# The ranges a request may set the sampling knobs in.
+LOWEST_TEMPERATURE, HIGHEST_TEMPERATURE = 0.05, 2.0
+HIGHEST_TOP_K = 1000
 
 
 def validate_payload(body: dict, *, seed: bool = False,
@@ -148,3 +156,64 @@ class ReferenceFile:
 
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(self.path)
+
+
+def sampling_settings(temperature: float | None = None,
+                      top_p: float | None = None, top_k: int | None = None,
+                      max_new_tokens: int | None = None) -> dict:
+    """Check the "how adventurous" knobs one request may set, with defaults.
+
+    The browser playground sends these, and a speech request may carry them
+    too (`sampling_request`); what is not sent takes the default. In plain
+    words:
+    - `temperature` flattens (above 1) or sharpens (below 1) the odds of each
+      next sound, so higher sounds livelier and less predictable;
+    - `top_k` keeps only that many most likely next sounds;
+    - `top_p` keeps the smallest set of likely sounds whose odds add up to it;
+    - `max_new_tokens` caps the length, in audio frames (about 27 a second).
+    A value outside its range is refused rather than quietly clamped.
+    """
+    return {"temperature": TEMPERATURE if temperature is None else _temperature(temperature),
+            "top_p": TOP_P if top_p is None else _top_p(top_p),
+            "top_k": TOP_K if top_k is None else _top_k(top_k),
+            "max_frames": MAX_FRAMES if max_new_tokens is None else _frames(max_new_tokens)}
+
+
+def _temperature(value) -> float:
+    if not LOWEST_TEMPERATURE <= float(value) <= HIGHEST_TEMPERATURE:
+        raise ValueError("temperature must be from 0.05 to 2")
+    return float(value)
+
+
+def _top_p(value) -> float:
+    if not 0.0 < float(value) <= 1.0:
+        raise ValueError("top_p must be above 0 and at most 1")
+    return float(value)
+
+
+def _top_k(value) -> int:
+    if type(value) is not int or not 1 <= value <= HIGHEST_TOP_K:
+        raise ValueError("top_k must be an integer from 1 to 1000")
+    return value
+
+
+def _frames(value) -> int:
+    if type(value) is not int or value < 1:
+        raise ValueError("max_new_tokens must be a positive integer")
+    return min(value, MAX_FRAMES)
+
+
+def sampling_request(body: dict) -> tuple[dict, dict]:
+    """A speech request split into its contract fields and its sampling knobs.
+
+    The knobs are checked here, by the same rules as the playground's, so a value out
+    of range is refused with its reason before anything is queued. The second
+    item holds only the knobs the caller sent (a JSON null counts as not sent).
+    """
+    rest = {key: value for key, value in body.items() if key not in SAMPLING_FIELDS}
+    asked = {key: body[key] for key in SAMPLING_FIELDS if body.get(key) is not None}
+    for key, value in asked.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{key} must be a number")
+    sampling_settings(**asked)
+    return rest, asked

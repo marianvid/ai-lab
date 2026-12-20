@@ -235,6 +235,43 @@ class RequestTests(Built):
                 backend.generate(body)
         self.assertEqual(self.model.prompts, [], "a refused request reached the model")
 
+    def test_sampling_knobs_out_of_range_or_not_numbers_are_refused_before_they_queue(self):
+        backend = self.build()
+        cases: dict[str, dict] = {"temperature 0": {"temperature": 0}, "top_p above 1": {"top_p": 1.5},
+                 "top_k a fraction": {"top_k": 2.5}, "max_new_tokens 0": {"max_new_tokens": 0},
+                 "a word": {"temperature": "hot"}, "a boolean": {"top_k": True}}
+        for case, knobs in cases.items():
+            with self.subTest(case), self.assertRaises(ValueError):
+                backend.generate({"text": "hi", **knobs})
+        self.assertEqual(self.model.prompts, [], "a refused request reached the model")
+
+    def test_knobs_in_the_request_reach_the_line_and_the_answer_says_those_used(self):
+        backend = self.build()
+        with mock.patch.object(backend.queue, "submit", return_value=None) as submit, \
+                mock.patch.object(higgs, "wav_result", return_value={"data": []}):
+            answer = backend.generate({"text": "hi", "seed": 4, "temperature": 0.8,
+                                       "top_k": 40, "top_p": None, "max_new_tokens": 9999})
+        sampling = submit.call_args.args[0]["sampling"]
+        self.assertEqual((sampling["temperature"], sampling["top_p"], sampling["top_k"],
+                          sampling["max_frames"]), (0.8, 0.95, 40, higgs.MAX_FRAMES))
+        self.assertEqual(answer["sampling"], {
+            "temperature": 0.8, "top_p": 0.95, "top_k": 40,
+            "max_new_tokens": higgs.frame_limit("hi")})
+        self.assertEqual(answer["seed"], 4)
+
+    def test_a_request_without_knobs_gets_the_defaults(self):
+        backend = self.build()
+        with mock.patch.object(backend.queue, "submit", return_value=None), \
+                mock.patch.object(higgs, "wav_result", return_value={"data": []}):
+            answer = backend.generate({"text": "hi"})
+        self.assertEqual(answer["sampling"], {"temperature": 1.0, "top_p": 0.95, "top_k": 50,
+                                              "max_new_tokens": higgs.frame_limit("hi")})
+
+    def test_knobs_from_both_the_page_and_the_request_are_refused(self):
+        backend = self.build()
+        with self.assertRaisesRegex(ValueError, "either in the request or from the page"):
+            backend.generate({"text": "hi", "temperature": 0.5}, higgs.sampling_settings())
+
     def test_a_reference_that_cannot_be_read_fails_its_own_line(self):
         backend = self.build()
         with mock.patch.object(sys.modules["soundfile"], "read", side_effect=RuntimeError("bad clip")), \

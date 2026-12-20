@@ -9,6 +9,7 @@ from __future__ import annotations
 from ...types import ModelSet, Task
 from ..base import SPEECH_PATHS, LaunchPlan
 from ..isolated import ConfiguredEngine, model_directory, script_env
+from .higgs import SAMPLING_FIELDS
 
 # Limits on decoding several requests together.
 MAX_BATCH = 16
@@ -39,10 +40,12 @@ class HiggsLocalEngine(ConfiguredEngine):
         self.batch_window_ms = batch_window_ms
 
     def speech_form(self, model_name: str) -> dict:
-        """What the speech page shows: a seed and a reference clip, no voice list."""
+        """What the speech page shows: a seed and a reference clip, no voice
+        list; and the sampling knobs a request may carry."""
         return {"instruction_required": False, "instruction_visible": False,
                 "language_visible": False, "speaker_visible": False,
-                "seed_supported": True, "reference_supported": True}
+                "seed_supported": True, "reference_supported": True,
+                "sampling_supported": list(SAMPLING_FIELDS)}
 
     def plan(self, model: ModelSet, port: int, params: dict) -> LaunchPlan:
         """The speech host with the Higgs backend and the upstream playground page."""

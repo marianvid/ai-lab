@@ -46,6 +46,13 @@ class HiggsLocalEngineTests(unittest.TestCase):
         form = self.engine.speech_form('higgs-port')
         self.assertTrue(form['reference_supported'])
         self.assertTrue(form['seed_supported'])
+        self.assertEqual(form['sampling_supported'],
+                         ['temperature', 'top_p', 'top_k', 'max_new_tokens'])
+
+    def test_the_engines_name_the_same_knobs_as_the_speech_contract(self):
+        from ai_lab.engines.speech import higgs
+        from ai_lab.speech import contract
+        self.assertEqual(higgs.SAMPLING_FIELDS, contract.SAMPLING_FIELDS)
 
     def test_unmapped_checkpoint_and_settings_are_refused(self):
         with self.assertRaises(ValueError):

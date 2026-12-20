@@ -13,7 +13,7 @@ from http import HTTPStatus
 from pathlib import Path
 from threading import BoundedSemaphore
 
-from .contract import ReferenceFile, validate_payload
+from .contract import MAX_FRAMES, ReferenceFile, sampling_request, validate_payload
 from ..network import LOOPBACK
 
 
@@ -93,7 +93,15 @@ class HiggsBackend:
         raise TimeoutError("Higgs worker did not become ready")
 
     def generate(self, body: dict) -> dict:
-        """One line of speech from the worker, as base64 WAV."""
+        """One line of speech from the worker, as base64 WAV.
+
+        Sampling knobs the caller sent are checked by the Mac engine's rules
+        and passed on; those not sent are left to the worker's own defaults,
+        so the answer names only the knobs that were sent.
+        """
+        body, asked = sampling_request(body)
+        if "max_new_tokens" in asked:
+            asked["max_new_tokens"] = min(asked["max_new_tokens"], MAX_FRAMES)
         request = validate_payload(body, seed=True, reference=True)
         if body.get("model") not in (None, self.model_name):
             raise ValueError(f"this engine serves {self.model_name}")
@@ -102,7 +110,7 @@ class HiggsBackend:
         with ReferenceFile(request["reference_audio"]) as reference:
             fields = {"model": str(self.model_path), "input": request["text"],
                       "voice": request["speaker"] or "default",
-                      "response_format": "wav"}
+                      "response_format": "wav", **asked}
             if request["seed"] is not None:
                 fields["seed"] = request["seed"]
             if reference:
@@ -118,9 +126,12 @@ class HiggsBackend:
                 audio = response.read()
         if not audio.startswith(b"RIFF"):
             raise RuntimeError("Higgs did not return WAV audio")
-        return {"model": self.model_name, "mode": "higgs",
-                "data": [{"mime_type": "audio/wav",
-                          "b64_wav": base64.b64encode(audio).decode()}]}
+        answer: dict = {"model": self.model_name, "mode": "higgs",
+                  "data": [{"mime_type": "audio/wav",
+                            "b64_wav": base64.b64encode(audio).decode()}]}
+        if asked:
+            answer["sampling"] = asked
+        return answer
 
     def close(self) -> None:
         """Stop the worker: politely, then for good."""

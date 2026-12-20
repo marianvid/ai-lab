@@ -154,6 +154,26 @@ be kept. The same seed gives the same voice and delivery, but a line decoded
 next to others may come out very slightly different from the same line
 decoded alone — the arithmetic of a batch is not bit-identical.
 
+Higgs (both machines) also takes four sampling knobs, the same ones its
+playground page offers; `speech_form.sampling_supported` lists them:
+
+- `temperature` (0.05–2): higher sounds livelier and less predictable;
+- `top_p` (above 0, at most 1) and `top_k` (a whole number, 1–1000): how
+  many of the likeliest next sounds the model may choose from;
+- `max_new_tokens` (a whole number above 0): the longest answer, in audio
+  frames; above 2,048 (about 76 s) it is lowered to 2,048, the model's own
+  ceiling.
+
+A value out of range, or one that is not a number, is refused with its
+reason. On the Mac a knob not sent takes AI-Lab's default (`temperature`
+1.0, `top_p` 0.95, `top_k` 50; the length limit follows the text: about
+0.13 s per character plus 3 s), and the answer carries `sampling` with
+the four values used, `max_new_tokens` being the limit actually applied.
+Note that the playground page fills its temperature box with 0.8, so a voice
+made there with the box untouched used 0.8, not 1.0. On Linux a knob not sent
+is left to the SGLang-Omni worker's own default, and the answer's `sampling`
+names only the knobs that were sent.
+
 ### Music
 
 Music goes to `POST /v1/audio/music/generations`; its fields are in

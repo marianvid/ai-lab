@@ -22,7 +22,8 @@ from collections import OrderedDict
 from pathlib import Path
 
 from .batching import BatchQueue
-from .contract import validate_payload, wav_result
+from .contract import (MAX_FRAMES, sampling_request, sampling_settings,
+                       validate_payload, wav_result)
 
 SAMPLE_RATE = 24000
 # The port's own names this backend reaches into, and the port they were read
@@ -34,11 +35,6 @@ MODEL_NAMES = ("_encode_reference", "_build_prompt_ids", "_prefill_embeds", "_de
                "get_audio_codec", "audio_embedding", "audio_head", "num_codebooks", "model")
 PORT_NAMES = ("BOC_ID", "EOC_ID", "_SamplerState", "apply_delay_pattern", "reverse_delay_pattern")
 FRAMES_PER_SECOND = 27  # measured on the M3 Max: 155 frames made 5.9 s
-TEMPERATURE, TOP_P, TOP_K = 1.0, 0.95, 50
-MAX_FRAMES = 2048  # the model's own ceiling on audio frames for one answer
-# The ranges a request may set the sampling knobs in.
-LOWEST_TEMPERATURE, HIGHEST_TEMPERATURE = 0.05, 2.0
-HIGHEST_TOP_K = 1000
 KNOBS = ("temperature", "top_p", "top_k")
 # How many encoded reference voices are remembered.
 MAX_REFERENCES = 32
@@ -47,50 +43,6 @@ MIN_FRAMES = 64
 # The end-of-audio tail: after the end code, every codebook but the first two
 # still has frames to give before the line is complete.
 EOC_TAIL = 2
-
-
-def sampling_settings(temperature: float | None = None,
-                      top_p: float | None = None, top_k: int | None = None,
-                      max_new_tokens: int | None = None) -> dict:
-    """Check the "how adventurous" knobs one request may set, with defaults.
-
-    Only the browser playground sends these; the public speech API always
-    uses the defaults. In plain words:
-    - `temperature` flattens (above 1) or sharpens (below 1) the odds of each
-      next sound, so higher sounds livelier and less predictable;
-    - `top_k` keeps only that many most likely next sounds;
-    - `top_p` keeps the smallest set of likely sounds whose odds add up to it;
-    - `max_new_tokens` caps the length, in audio frames (27 per second).
-    A value outside its range is refused rather than quietly clamped.
-    """
-    return {"temperature": TEMPERATURE if temperature is None else _temperature(temperature),
-            "top_p": TOP_P if top_p is None else _top_p(top_p),
-            "top_k": TOP_K if top_k is None else _top_k(top_k),
-            "max_frames": MAX_FRAMES if max_new_tokens is None else _frames(max_new_tokens)}
-
-
-def _temperature(value) -> float:
-    if not LOWEST_TEMPERATURE <= float(value) <= HIGHEST_TEMPERATURE:
-        raise ValueError("temperature must be from 0.05 to 2")
-    return float(value)
-
-
-def _top_p(value) -> float:
-    if not 0.0 < float(value) <= 1.0:
-        raise ValueError("top_p must be above 0 and at most 1")
-    return float(value)
-
-
-def _top_k(value) -> int:
-    if type(value) is not int or not 1 <= value <= HIGHEST_TOP_K:
-        raise ValueError("top_k must be an integer from 1 to 1000")
-    return value
-
-
-def _frames(value) -> int:
-    if type(value) is not int or value < 1:
-        raise ValueError("max_new_tokens must be a positive integer")
-    return min(value, MAX_FRAMES)
 
 
 def frame_limit(text: str) -> int:
@@ -150,8 +102,17 @@ class HiggsLocalBackend:
     # -- the contract ---------------------------------------------------------
 
     def generate(self, body: dict, sampling: dict | None = None) -> dict:
-        """One speech request. `sampling` comes from `sampling_settings`;
-        only the browser playground passes it, the API uses the defaults."""
+        """One speech request.
+
+        The playground passes `sampling` from `sampling_settings`; a request
+        from the API carries the knobs in its body instead. The answer says
+        the knobs used, as it says the seed, so a take can be made again.
+        """
+        body, asked = sampling_request(body)
+        if sampling is not None and asked:
+            raise ValueError("sampling knobs come either in the request or from the page")
+        if sampling is None:
+            sampling = sampling_settings(**asked)
         request = validate_payload(body, seed=True, reference=True)
         if body.get("model") not in (None, self.model_name):
             raise ValueError(f"this engine serves {self.model_name}")
@@ -164,9 +125,15 @@ class HiggsLocalBackend:
             "text": request["text"], "seed": seed,
             "reference": request["reference_audio"],
             "reference_text": request["reference_text"],
-            "sampling": sampling or sampling_settings()})
+            "sampling": sampling})
         result = wav_result(self.model_name, "higgs", samples, SAMPLE_RATE)
         result["seed"] = seed
+        # The length limit actually applied: the smaller of the one asked and
+        # the one derived from the text (`frame_limit`), in audio frames.
+        result["sampling"] = {
+            "temperature": sampling["temperature"], "top_p": sampling["top_p"],
+            "top_k": sampling["top_k"],
+            "max_new_tokens": min(frame_limit(request["text"]), sampling["max_frames"])}
         return result
 
     # -- one group, on the batch worker thread --------------------------------

@@ -132,6 +132,30 @@ class HiggsWorkerTests(unittest.TestCase):
         self.assertFalse(Path(asked["references"][0]["audio_path"]).exists())
         self.assertEqual((answer["model"], answer["mode"]), ("higgs-audio-v3", "higgs"))
 
+    def test_sampling_knobs_sent_are_passed_to_the_worker_and_named_in_the_answer(self):
+        backend = self.started()
+        answer = backend.generate({"text": "Hello", "temperature": 0.8, "top_k": 40,
+                                   "max_new_tokens": 9999})
+        asked, = self.asked()
+        self.assertEqual((asked["temperature"], asked["top_k"], asked["max_new_tokens"]),
+                         (0.8, 40, 2048))
+        self.assertNotIn("top_p", asked, "a knob not sent is left to the worker")
+        self.assertEqual(answer["sampling"],
+                         {"temperature": 0.8, "top_k": 40, "max_new_tokens": 2048})
+
+    def test_without_knobs_the_worker_gets_none_and_the_answer_names_none(self):
+        backend = self.started()
+        answer = backend.generate({"text": "Hello"})
+        asked, = self.asked()
+        self.assertFalse({"temperature", "top_p", "top_k", "max_new_tokens"} & set(asked))
+        self.assertNotIn("sampling", answer)
+
+    def test_a_knob_out_of_range_never_reaches_the_worker(self):
+        backend = self.started()
+        with self.assertRaises(ValueError):
+            backend.generate({"text": "Hello", "top_p": 2})
+        self.assertFalse(Path(str(self.worker) + ".asked").exists())
+
     def test_an_answer_that_is_not_a_wav_is_an_error(self):
         backend = self.started()
         with self.assertRaisesRegex(RuntimeError, "did not return WAV"):

@@ -5,6 +5,10 @@ from ...types import ModelSet, Task
 from ..base import SPEECH_PATHS, LaunchPlan
 from ..isolated import ConfiguredEngine, model_directory, script_env
 
+# The sampling knobs a Higgs request may carry; the same names as
+# `ai_lab.speech.contract.SAMPLING_FIELDS` (a test checks it), which this
+# lower layer may not import.
+SAMPLING_FIELDS = ("temperature", "top_p", "top_k", "max_new_tokens")
 # How many speech requests the SGLang worker may be sent at once, at most.
 MAX_PARALLEL = 64
 
@@ -36,11 +40,13 @@ class HiggsEngine(ConfiguredEngine):
         self.max_parallel = max_parallel
 
     def speech_form(self, model_name: str) -> dict:
-        """What the speech page shows: a voice, a seed, a reference clip."""
+        """What the speech page shows: a voice, a seed, a reference clip; and
+        the sampling knobs a request may carry, passed on to the worker."""
         return {"instruction_required": False, "instruction_visible": False,
                 "language_visible": False, "speaker_visible": True,
                 "speaker_label": "Voice", "speaker_hint": "Default voice",
-                "seed_supported": True, "reference_supported": True}
+                "seed_supported": True, "reference_supported": True,
+                "sampling_supported": list(SAMPLING_FIELDS)}
 
     def plan(self, model: ModelSet, port: int, params: dict) -> LaunchPlan:
         """The host that starts the worker and the playground page."""
