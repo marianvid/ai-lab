@@ -26,7 +26,7 @@ project's published audio measurements were made.
 | alignment | `/v1/audio/alignments` | Qwen Forced Aligner (macOS only) | Qwen3 ForcedAligner; Romanian is not in its supported-language list |
 | diarization | `/v1/audio/diarizations` | NeMo | NVIDIA Sortformer 4-speaker v1; non-commercial evaluation only |
 | diarization | `/v1/audio/diarizations` | pyannote.audio | Speaker Diarization Community-1 |
-| speech synthesis | `/v1/audio/speech/generations` | Qwen3-TTS, Kokoro, VoxCPM, Higgs TTS | see [Speech engines](#speech-engines) |
+| speech synthesis | `/v1/audio/speech/generations` | Qwen3-TTS, Kokoro, VoxCPM, Higgs TTS, Piper, OmniVoice, dots.tts, FireRedTTS3, NeuTTS | see [Speech engines](#speech-engines) |
 
 The task is a property of both a stored model and a configured instance. The
 interface filters out engines that cannot serve that task instead of allowing a
@@ -51,6 +51,11 @@ that host at all.
 | Higgs TTS (transformers) | speech synthesis, same weights | no | yes |
 | Kokoro | speech synthesis | no | yes |
 | VoxCPM | speech synthesis | no | yes |
+| Piper | speech synthesis on the CPU, built-in voices | no | yes |
+| OmniVoice | speech synthesis, cloning or voice design | no | yes |
+| dots.tts | speech synthesis, cloning (slow on a Mac) | no | yes |
+| FireRedTTS3 | speech synthesis, cloning | no | yes |
+| NeuTTS | speech synthesis, cloning | no | yes |
 
 Diarization means working out who spoke when. Voice activity detection (VAD)
 means finding the parts of a recording where somebody is speaking.
@@ -89,6 +94,27 @@ port that renamed one refuses to load and says which (`MODEL_NAMES`,
 `PORT_NAMES` in `speech/higgs_local_backend.py`).
 Both forms offer the upstream Higgs playground page for direct use on the
 instance port plus 10000 ([Use a loaded model directly](direct-use.md)).
+
+### The plain speech engines (Mac)
+
+Piper, OmniVoice, dots.tts, FireRedTTS3 and NeuTTS run on the Mac through
+their own speech host (`speech/plain/server.py`), one backend each, with no
+editor page of their own. Each reserves the memory its configuration names for the model,
+because the runtimes hold far more than their weights. They were added for
+Romanian (2026-12-26) and measured on the M3 Max with one sentence, the second
+run, the model already loaded:
+
+| Engine (instance) | Runs on | Seconds of speech per second of work | Memory |
+|---|---|---|---|
+| Piper (`tts-piper-liana`, 8126) | CPU | 13 (high) – 21 (medium) | ~0.5 GB |
+| OmniVoice (`tts-omnivoice`, 8127) | Mac GPU, half precision | ~1.3 cloning, ~2.6 with its own voice | ~3 GiB |
+| dots.tts (`tts-dots`, 8128) | Mac GPU, full precision | ~0.1 | ~15 GB |
+| FireRedTTS3 (`tts-fireredtts3`, 8129) | Mac GPU | ~1 | ~15 GiB |
+| NeuTTS (`tts-neutts-ro`, 8130) | Mac GPU | ~3 | ~8 GB |
+
+What each takes beyond the contract's fields is in [Writing a request](requests.md#speech-a-seed-and-a-voice-to-imitate)
+and in `speech_form.knobs`. Where their runtimes needed help to run on a Mac is
+in the private operations notes (`MACOS_ENVIRONMENT.md`).
 
 ## Runtime isolation
 

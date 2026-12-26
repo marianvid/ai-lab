@@ -5,6 +5,7 @@ import base64
 import binascii
 import contextlib
 import io
+from collections.abc import Mapping
 from typing import Any
 
 PATH = "/v1/audio/speech/generations"
@@ -117,6 +118,55 @@ def wav_result(model: str, mode: str, samples, sample_rate: int) -> dict:
     return {"model": model, "mode": mode, "sample_rate": sample_rate,
             "data": [{"mime_type": "audio/wav",
                       "b64_wav": base64.b64encode(audio.getvalue()).decode()}]}
+
+
+def samples_of(audio):
+    """A runtime's answer as one row of samples: a tensor is brought to the CPU,
+    and a single row in a batch of one is taken out of its batch."""
+    if isinstance(audio, (list, tuple)) and len(audio) == 1 and not isinstance(audio[0], float):
+        audio = audio[0]
+    if hasattr(audio, "detach"):
+        audio = audio.detach().float().cpu().numpy()
+    return audio.squeeze() if hasattr(audio, "squeeze") else audio
+
+
+def knob_request(body: dict, knobs: Mapping[str, tuple[type, float, float]]) -> tuple[dict, dict]:
+    """A speech request split into its contract fields and an engine's own knobs.
+
+    `knobs` maps each knob's name to (int or float, lowest, highest). A value
+    of the wrong kind (a boolean included) or out of its range is refused with
+    its reason, before anything is generated. The second item holds only the
+    knobs the caller sent; a JSON null counts as not sent.
+    """
+    rest = {key: value for key, value in body.items() if key not in knobs}
+    asked = {name: _knob(name, body[name], *spec) for name, spec in knobs.items()
+             if body.get(name) is not None}
+    return rest, asked
+
+
+def _knob(name: str, value, kind: type, lowest: float, highest: float):
+    """One knob's value, refused when of the wrong kind or out of range."""
+    wrong = isinstance(value, bool) or not isinstance(value, int if kind is int else (int, float))
+    if wrong:
+        raise ValueError(f"{name} must be {'a whole number' if kind is int else 'a number'}")
+    if not lowest <= value <= highest:
+        raise ValueError(f"{name} must be from {lowest} to {highest}")
+    return kind(value)
+
+
+def language_choice(language: str, names: dict[str, str], default: str | None) -> str | None:
+    """The runtime's own code for the request's `language`, or `default` for "Auto".
+
+    `names` maps the names a caller may send (lower case: "romanian", "ro") to
+    the runtime's code. Any other name is refused, so a line is never read
+    in a language nobody asked for.
+    """
+    if language in ("", "Auto"):
+        return default
+    code = names.get(language.lower())
+    if code is None:
+        raise ValueError(f"language must be one of: {', '.join(sorted(names))}, or Auto")
+    return code
 
 
 def apply_seed(seed: int | None) -> None:

@@ -174,6 +174,22 @@ made there with the box untouched used 0.8, not 1.0. On Linux a knob not sent
 is left to the SGLang-Omni worker's own default, and the answer's `sampling`
 names only the knobs that were sent.
 
+The plain speech engines on the Mac (Piper, OmniVoice, dots.tts, FireRedTTS3,
+NeuTTS) each take their own knobs beside the contract's fields; `speech_form`
+lists them under `knobs`, each with its type and range, and says whether a
+reference clip is supported (`reference_supported`) or needed
+(`reference_required`). A knob of the wrong kind or out of range is refused
+with its reason. The answer carries `settings`, the knobs used (the defaults
+filled in where the engine has them), and `seed` where the engine takes one.
+
+| Engine | Clones | Needs a clip | Seed | Knobs (default) | Also |
+|---|---|---|---|---|---|
+| Piper | no | no | no | `length_scale`, `noise_scale`, `noise_w_scale` (the voice's own) | `speaker` picks a voice of the folder (`liana-high`, `liana-medium`); Romanian only; the answer names the voice |
+| OmniVoice | yes | no | yes | `num_step` (32), `guidance_scale` (2.0), `speed` | `instruction` designs a voice when there is no clip; `language` Romanian or English |
+| dots.tts | yes | yes | yes | `num_steps` (10), `guidance_scale` (1.2), `speaker_scale` (1.5) | `language` Romanian or English; slow on a Mac |
+| FireRedTTS3 | yes | yes, with its text | yes (1234 when none is sent) | `n_timesteps` (10), `inference_cfg` (2.0) | `language` Romanian or English; numbers must come written as words |
+| NeuTTS | yes | yes, with its text | yes | `temperature` (1.0), `top_k` (50) | Romanian only; a voice is encoded once and remembered |
+
 ### Music
 
 Music goes to `POST /v1/audio/music/generations`; its fields are in

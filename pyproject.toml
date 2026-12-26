@@ -38,10 +38,11 @@ mypy_path = "benchmark/harness"
 # typo in one of AI-Lab's own imports is still reported.
 [[tool.mypy.overrides]]
 module = [
-    "aiohttp", "chatterbox.*", "cv2", "dia2", "fireredtts3.*",
+    "aiohttp", "chatterbox.*", "cv2", "dia2", "dots_tts", "dots_tts.*", "fireredtts3.*",
     "fish_speech.*", "funasr", "gradio", "heartlib", "infer_preview", "insightface.*",
     "kokoro", "librosa", "mlx_lm", "mlx_lm.*", "mlx_vlm", "mlx_vlm.*", "mlx_whisper",
-    "mmgp", "mulacover", "nemo", "nemo.*", "numpy", "omnivoice.*", "ormsgpack",
+    "mmgp", "mulacover", "nemo", "nemo.*", "neutts", "numpy", "omnivoice", "omnivoice.*",
+    "ormsgpack", "piper", "ro_text",
     "paddleocr", "PIL", "PIL.*", "pyannote.*", "pyarrow", "pyarrow.*", "qwen_asr",
     "qwen_tts", "qwen_tts.*", "sacrebleu.*", "silero_vad", "soundfile",
     "talking_avatar.*", "tangoflux", "torch",

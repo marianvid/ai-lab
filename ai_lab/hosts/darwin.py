@@ -42,7 +42,8 @@ USED_PAGES = ("Pages active", "Pages wired down", "Pages occupied by compressor"
 # The engines this host can run, each with its program configured per machine.
 DARWIN_ENGINES = ("llamacpp", "mlxwhisper", "onnx", "pyannote", "paddleocr", "comfyui",
                   "qwentts", "kokoro", "voxcpm", "qwenalign", "yue2",
-                  "higgs_local", "mlxlm", "mlxvlm")
+                  "higgs_local", "mlxlm", "mlxvlm", "piper", "omnivoice", "dots",
+                  "fireredtts3", "neutts")
 
 
 class DarwinHost:
