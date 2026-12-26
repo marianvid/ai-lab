@@ -11,10 +11,21 @@ from ai_lab.api import upstream as upstream_module
 from ai_lab.api.upstream import END, FAILED, HEAD, PIECE, Upstream
 
 
+# The longest an engine holds its answer for a test (a safety net: the test releases it).
+HOLD_LIMIT_S = 60.0
+# How long a stopped reader may take to end. The engine holds its answer until
+# the test has checked, so only stop() can end the reader in time, whatever the
+# machine's load: a longer limit lets a slow scheduler finish, never a broken
+# stop() pass.
+STOP_LIMIT_S = 30.0
+
+
 class Engine(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     pieces = (b"one", b"two")
     pause_s = 0.0
+    # When set, the engine holds its answer until the test releases it.
+    hold: threading.Event | None = None
     asked: list[str] = []
 
     def log_message(self, *_):
@@ -24,6 +35,8 @@ class Engine(BaseHTTPRequestHandler):
         self.asked.append(self.path)
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
         time.sleep(self.pause_s)
+        if self.hold is not None:
+            self.hold.wait(HOLD_LIMIT_S)
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
         self.send_header("Transfer-Encoding", "chunked")
@@ -84,9 +97,13 @@ class UpstreamTests(unittest.TestCase):
         self.assertEqual(asked, [])
 
     def test_stopping_before_the_answer_ends_the_reading_thread(self):
-        upstream = Upstream(self.serve(pause_s=5.0), b"{}", "application/json", 10.0)
+        hold = threading.Event()
+        self.addCleanup(hold.set)
+        upstream = Upstream(self.serve(hold=hold), b"{}", "application/json", HOLD_LIMIT_S)
         upstream.stop()
-        self.assertTrue(upstream.ended(5.0), "the reader was still running 5 s after stop()")
+        ended = upstream.ended(STOP_LIMIT_S)
+        self.assertFalse(hold.is_set(), "the engine answered before the check")
+        self.assertTrue(ended, "the reader still ran after stop(), with the answer held back")
         self.assertTrue(upstream.events.empty(), "nothing is handed over once stopped")
 
     def test_an_engine_that_is_not_there_fails_at_once(self):
