@@ -6,6 +6,7 @@ soundfile. What is checked: the contract's refusals, each engine's knobs and
 their ranges, cloning, and what the answer says was used.
 """
 import base64
+import hashlib
 import io
 import shutil
 import tempfile
@@ -15,6 +16,7 @@ import wave
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest import mock
 
 from ai_lab.speech.plain import dots_backend as dots_backend
 from ai_lab.speech.plain import fireredtts3_backend as fireredtts3_backend
@@ -108,8 +110,13 @@ class PiperTests(Backends):
                      numpy=numpy())
         path = self.folder("liana", "voices/liana-high/ro_RO-liana-high.onnx",
                            "voices/liana-medium/ro_RO-liana-medium.onnx")
-        (path / "ro_text.py").write_text(
-            "def prepare(text):\n    return [part.strip() + '.' for part in text.split('.') if part.strip()]\n")
+        front_end = ("def prepare(text):\n"
+                     "    return [part.strip() + '.' for part in text.split('.') if part.strip()]\n")
+        (path / "ro_text.py").write_text(front_end)
+        reviewed = mock.patch.object(piper_backend, "FRONT_END_SHA256",
+                                     hashlib.sha256(front_end.encode()).hexdigest())
+        reviewed.start()
+        self.addCleanup(reviewed.stop)
         self.backend = piper_backend.PiperBackend(path, "liana-high")
 
     def test_every_voice_of_the_folder_is_loaded_and_the_default_speaks(self):
@@ -151,6 +158,13 @@ class PiperTests(Backends):
         with self.assertRaises(SystemExit):
             plain_server._BUILDERS["piper"](argparse.Namespace(model_path=self.root / "liana",
                                                                default_voice=None), parser)
+
+    def test_a_front_end_other_than_the_reviewed_one_is_not_imported(self):
+        (self.root / "liana" / "ro_text.py").write_text("raise SystemExit('ran unread code')\n")
+        backend = piper_backend.PiperBackend(self.root / "liana", "liana-high")
+        backend.generate({"text": "Bună seara. Ce mai faceți."})
+        self.assertEqual([text for text, _ in backend.voices["liana-high"].asked],
+                         ["Bună seara. Ce mai faceți."], "the text is read as it is")
 
     def test_a_folder_without_voices_or_the_default_is_refused(self):
         with self.assertRaisesRegex(ValueError, "no voices"):
@@ -217,14 +231,15 @@ class OmniVoiceTests(Backends):
 
 # -- dots.tts -----------------------------------------------------------------------------------
 
+def _refuse_without_cuda(cls, precision):
+    raise RuntimeError("CUDA is not available")
+
+
 class DotsTtsRuntime:
+    _check_torch_env: Any   # given per test, as the real class has it
     built: dict
     device: Any
     asked: list
-
-    @classmethod
-    def _check_torch_env(cls, precision):
-        raise RuntimeError("CUDA is not available")
 
     @classmethod
     def from_pretrained(cls, path, precision):
@@ -245,7 +260,9 @@ class DotsTests(Backends):
         super().setUp()
         self.seeds: list[int] = []
         runtime: Any = types.ModuleType("dots_tts.runtime")
-        runtime.DotsTtsRuntime = DotsTtsRuntime
+        runtime.DotsTtsRuntime = type("DotsTtsRuntime", (DotsTtsRuntime,), {
+            "_check_torch_env": classmethod(_refuse_without_cuda)})
+        self.runtime_class = runtime.DotsTtsRuntime
         util: Any = types.ModuleType("dots_tts.utils.util")
         util.seed_everything = self.seeds.append
         self.install(**{"dots_tts": stand_ins.package("dots_tts"), "dots_tts.runtime": runtime,
@@ -255,6 +272,11 @@ class DotsTests(Backends):
 
     def test_its_cuda_check_is_skipped_and_it_runs_in_full_precision(self):
         self.assertEqual(self.backend.runtime.built["precision"], "float32")
+
+    def test_a_dots_without_its_cuda_check_stops_the_load(self):
+        del self.runtime_class._check_torch_env
+        with self.assertRaisesRegex(RuntimeError, "0.3.1"):
+            dots_backend.DotsBackend(self.root / "dots", "Romanian")
 
     def test_it_clones_with_the_defaults_and_the_knobs_sent(self):
         answer = self.backend.generate({"text": "Bună", "seed": 3, "reference_audio": CLIP_B64,

@@ -4,10 +4,15 @@ A Piper checkpoint folder holds one or more voices, each an `.onnx` file with
 its `.onnx.json` beside it, under `voices/<name>/`. A voice is chosen by
 `speaker` (its folder name); without one, the configured default speaks.
 Piper has no seed and does not clone. When the folder ships a text front-end
-(`ro_text.py`, the Romanian voices' own), the text goes through it first.
+(`ro_text.py`, the Romanian voices' own), the text goes through it first, but
+only the version that was read and reviewed (its SHA-256 below): the file is
+code from the model's repository, so a re-download must not run new code
+unread. Any other version is left out, with a log line, and the text is read
+as it is.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -20,6 +25,9 @@ KNOBS = {"length_scale": (float, 0.5, 2.0), "noise_scale": (float, 0.0, 1.5),
          "noise_w_scale": (float, 0.0, 1.5)}
 # The silence between two sentences, which Piper emits back to back.
 SENTENCE_GAP_S = 0.2
+# The text front-end's reviewed version (eduardem/piper-liana-romanian, read
+# 2026-12-26: standard library only, no file, network or process access).
+FRONT_END_SHA256 = "38144bebb0b32df4194d3519d4bb151f54d972e5a2e494cb4ceaf3884fc7bdda"
 
 
 class PiperBackend:
@@ -76,8 +84,15 @@ class PiperBackend:
 
 
 def _front_end(model_path: Path):
-    """The folder's own text front-end (`ro_text.prepare`), or the text as one piece."""
-    if not (model_path / "ro_text.py").is_file():
+    """The folder's own text front-end (`ro_text.prepare`) in its reviewed version,
+    or the text as one piece."""
+    front_end = model_path / "ro_text.py"
+    if not front_end.is_file():
+        return lambda text: [text]
+    digest = hashlib.sha256(front_end.read_bytes()).hexdigest()
+    if digest != FRONT_END_SHA256:
+        print(f"ro_text.py has SHA-256 {digest}, not the reviewed {FRONT_END_SHA256}; "
+              "not imported, the text is read as it is", file=sys.stderr, flush=True)
         return lambda text: [text]
     sys.path.insert(0, str(model_path))
     try:

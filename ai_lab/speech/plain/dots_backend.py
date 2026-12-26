@@ -32,6 +32,11 @@ class DotsBackend:
             raise ValueError("dots.tts checkpoint folder is absent")
         if not torch.cuda.is_available():
             # Its CUDA-only check, skipped: the model is moved to the GPU below.
+            # Written against dots-tts 0.3.1; a version without this method
+            # stops here rather than running unchecked.
+            if not hasattr(DotsTtsRuntime, "_check_torch_env"):
+                raise RuntimeError("dots-tts no longer has _check_torch_env; this backend "
+                                   "was written against 0.3.1: read the new version first")
             DotsTtsRuntime._check_torch_env = lambda _self, _precision: None
         runtime = DotsTtsRuntime.from_pretrained(str(model_path), precision="float32")
         if not torch.cuda.is_available() and torch.backends.mps.is_available():
